@@ -55,6 +55,7 @@ return {
                 "markdownlint",
                 "prettierd",
                 "prettier",
+                "php-cs-fixer",
                 "ruff",
                 "selene",
                 "shellcheck",

@@ -45,7 +45,7 @@ return {
             { "<leader>s", group = "Search and jump", icon = { icon = "󰉁", color = "azure" } },
             { "<leader>T", group = "Testing (Neotest)", icon = { icon = "󰙨", color = "green" } },
             { "<leader>t", group = "Terminal and tasks", icon = { icon = "", color = "red" } },
-            { "<leader>v", group = "Peek (Glance)", icon = { icon = "󰈈", color = "blue" } },
+            { "<leader>v", group = "LSP previews", icon = { icon = "󰈈", color = "blue" } },
             { "<leader>u", group = "UI and theme", icon = { icon = "󰔎", color = "cyan" } },
             { "<leader>w", group = "Windows and sessions", icon = { icon = "󰖲", color = "blue" } },
             { "<leader>x", group = "Diagnostics and lists", icon = { icon = "󱖫", color = "red" } },
@@ -54,7 +54,7 @@ return {
 
             -- AI
             { "<leader>Ca", desc = "Copilot: Authenticate", icon = { icon = "󰚩", color = "green" } },
-            { "<leader>Cd", desc = "Copilot: Disable / Toggle engine", icon = { icon = "󰂭", color = "red" } },
+            { "<leader>Cd", desc = "Copilot: Disable/enable engine", icon = { icon = "󰚩", color = "green" } },
             { "<leader>Cp", desc = "Copilot: Open panel", icon = { icon = "󰚩", color = "green" } },
             { "<leader>Cs", desc = "Copilot: Status", icon = { icon = "󰚩", color = "green" } },
 
@@ -76,7 +76,7 @@ return {
             { "<leader>rn", desc = "Rename symbol", icon = { icon = "󰑕", color = "orange" } },
 
             -- Run Code
-            { "<leader>rr", desc = "Run code selection / block", icon = { icon = "", color = "green" } },
+            { "<leader>rr", desc = "Run current file or selected code", icon = { icon = "", color = "green" } },
             { "<leader>rf", desc = "Run current file", icon = { icon = "", color = "green" } },
             { "<leader>rp", desc = "Run project", icon = { icon = "", color = "green" } },
             { "<leader>rc", desc = "Close runner output", icon = { icon = "", color = "red" } },
@@ -189,8 +189,8 @@ return {
             { "<leader>Mx", desc = "Delete cursor" },
 
             -- Notes and writing
-            { "<leader>nn", desc = "Aerial navigation", icon = { icon = "󰠮", color = "yellow" } },
-            { "<leader>no", desc = "Aerial toggle", icon = { icon = "󰠮", color = "yellow" } },
+            { "<leader>nn", desc = "Outline picker", icon = { icon = "󰠮", color = "yellow" } },
+            { "<leader>no", desc = "Toggle outline sidebar", icon = { icon = "󰠮", color = "yellow" } },
             { "<leader>np", desc = "Markdown preview", icon = { icon = "󰍔", color = "blue" } },
             { "<leader>nP", desc = "Professional mode", icon = { icon = "󰠮", color = "purple" } },
             { "<leader>nr", desc = "Recalculate autolist", icon = { icon = "󰑕", color = "orange" } },
@@ -243,7 +243,6 @@ return {
             -- UI and theme
             { "<leader>ua", desc = "Toggle auto-save (global)", icon = { icon = "󰔎", color = "cyan" } },
             { "<leader>ub", desc = "Toggle auto-save (buffer)", icon = { icon = "󰔎", color = "cyan" } },
-            { "<leader>uC", desc = "Toggle Copilot AI engine", icon = { icon = "󰚩", color = "green" } },
             { "<leader>uc", desc = "Toggle conceal level", icon = { icon = "󰔎", color = "cyan" } },
             { "<leader>ud", desc = "Toggle LSP diagnostics", icon = { icon = "󱖫", color = "red" } },
             { "<leader>uf", desc = "Toggle auto-format", icon = { icon = "󰉢", color = "green" } },

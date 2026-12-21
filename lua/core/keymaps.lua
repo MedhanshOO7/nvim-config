@@ -79,17 +79,19 @@ map({ "n", "i", "t" }, "<C-`>", function()
 end, { desc = "Toggle active terminal" })
 map("i", "<C-Left>", "<C-o>b", { desc = "Jump backward one word" })
 map("i", "<C-Right>", "<C-o>w", { desc = "Jump forward one word" })
-map({ "n", "v" }, "<leader>rr", function()
+map({ "n", "x" }, "<leader>rr", function()
     local ft = vim.bo.filetype
     local mode = vim.api.nvim_get_mode().mode
     if ft == "sql" or ft == "mysql" or ft == "plsql" then
         require("utils.dadbod").run_sql(mode)
-    elseif mode == "n" then
-        require("utils.code_runner_notify").run_current_file()
+    elseif mode ~= "n" then
+        require("utils.code_runner_notify").run_selection(mode)
+    elseif ft == "html" then
+        require("utils.dev_server").start()
     else
-        pcall(vim.cmd, "RunCode")
+        require("utils.code_runner_notify").run_current_file()
     end
-end, { desc = "Run: Current file / selection" })
+end, { desc = "Run current file or selected code" })
 
 -- SQL Schema Sidebar / Viewer (configurable via vim.g.sql_schema)
 --   <leader>Ds  - select database        (dadbod)
@@ -190,6 +192,21 @@ map("n", "<leader>gp", cmd("Gitsigns preview_hunk"), { desc = "Preview this chan
 map("n", "<leader>gD", cmd("DiffviewClose"), { desc = "Close git diffview" })
 -- <leader>gd/gh/gq live in plugins/diffview.lua, <leader>gg in plugins/neogit.lua
 map("n", "<leader>gc", cmd("Neogit commit"), { desc = "Start a git commit" })
+
+-- LSP previews use the same picker as search and symbols.
+for _, preview in ipairs({
+    { "<leader>vd", "lsp_definitions", "Peek definition" },
+    { "<leader>vr", "lsp_references", "Peek references" },
+    { "<leader>vi", "lsp_implementations", "Peek implementations" },
+    { "<leader>vt", "lsp_type_definitions", "Peek type definitions" },
+}) do
+    map("n", preview[1], function()
+        require("snacks").picker[preview[2]]({
+            layout = { preset = "default" },
+            auto_confirm = true,
+        })
+    end, { desc = preview[3] })
+end
 
 -- Search and discovery
 local function pick_files()
@@ -301,8 +318,41 @@ end, { desc = "Markdown: Brainstorm Mode" })
 map("n", "<leader>nP", function()
     require("utils.markdown_modes").toggle_professional()
 end, { desc = "Markdown: Professional Mode" })
-map("n", "<leader>no", cmd("AerialToggle"), { desc = "Open the document or code outline" })
-map("n", "<leader>nn", cmd("AerialNavToggle"), { desc = "Open outline navigation in a floating picker" })
+local function has_document_symbols()
+    local bufnr = vim.api.nvim_get_current_buf()
+    return #vim.lsp.get_clients({ bufnr = bufnr, method = "textDocument/documentSymbol" }) > 0
+end
+
+local function markdown_outline_finder()
+    if vim.bo.filetype == "markdown" or vim.bo.filetype == "markdown.mdx" then
+        return require("utils.outline")
+    end
+end
+
+map("n", "<leader>no", function()
+    local picker = require("snacks").picker
+    local sidebar = picker.get({ source = "outline_sidebar" })[1]
+    if sidebar then
+        sidebar:close()
+        return
+    end
+    local trouble = package.loaded.trouble
+    if has_document_symbols() or trouble and trouble.is_open({ mode = "symbols" }) then
+        require("trouble").toggle({ mode = "symbols", focus = false })
+    else
+        picker.pick("outline_sidebar", { finder = markdown_outline_finder() })
+    end
+end, { desc = "Toggle the document or code outline sidebar" })
+
+map("n", "<leader>nn", function()
+    local picker = require("snacks").picker
+    local source = has_document_symbols() and "lsp_symbols" or "treesitter"
+    picker.pick(source, {
+        finder = source == "treesitter" and markdown_outline_finder() or nil,
+        layout = { preset = "default" },
+        filter = { default = true },
+    })
+end, { desc = "Open outline navigation in a floating picker" })
 
 -- Obsidian
 map("n", "<leader>os", cmd("ObsidianSearch"), { desc = "Obsidian: Search notes" })

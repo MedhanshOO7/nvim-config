@@ -57,8 +57,12 @@ return {
 
     -- 4. Smart-Splits (Organic Window Resizing)
     {
-        'mrjones2014/smart-splits.nvim',
+        'smart-splits-nvim/smart-splits.nvim',
         lazy = false,
+        dependencies = {
+            'smart-splits-nvim/backend-tmux',
+            'adriankarlen/smart-splits-backend-herdr',
+        },
         keys = {
             -- Moving between splits
             { '<C-h>', function() require('smart-splits').move_cursor_left() end, desc = "Move to left split" },
@@ -72,7 +76,13 @@ return {
             { '<A-l>', function() require('smart-splits').resize_right() end, desc = "Resize split right" },
         },
         opts = function()
-            return { multiplexer_integration = vim.env.TMUX and 'tmux' or false }
+            local mux = nil
+            if vim.env.HERDR_ENV and vim.env.HERDR_ENV ~= "" then
+                mux = 'smart-splits-backend-herdr'
+            elseif vim.env.TMUX then
+                mux = 'smart-splits-backend-tmux'
+            end
+            return { mux = { backend = mux } }
         end,
     },
 }

@@ -148,37 +148,19 @@ function M.detect(bufnr)
     end)
 
     if php_root then
-        -- Also treat the buffer's own dir as PHP if the file is .php
-        local ext = vim.fn.fnamemodify(bufpath, ":e")
-        if ext ~= "php" and not php_root then
-            -- non-php file in a php project → still serve through php
-        end
-
         local docroot = php_root
         -- Laravel / Symfony style: prefer public/ if it has index.php
         if is_file(php_root .. "/public/index.php") and is_dir(php_root .. "/public") then
             docroot = php_root .. "/public"
         end
 
-        local port = find_free_port(8000)
-        if not port then
-            warn("No free port found starting at 8000")
-            return nil
-        end
-        return { kind = "php", root = php_root, docroot = docroot, port = port }
+        return { kind = "php", root = php_root, docroot = docroot, port = 8000 }
     end
 
     -- ── Mixed: HTML dir that also contains PHP files ─────────────────────────
     -- (e.g. opened style.css in a folder that has index.php)
-    local php_in_dir = #vim.fn.glob(buf_dir .. "/*.php", false, true) > 0
-    if php_in_dir then
-        local docroot = buf_dir
-        local port = find_free_port(8000)
-        if not port then
-            warn("No free port found starting at 8000")
-            return nil
-        end
-        return { kind = "php", root = buf_dir, docroot = docroot, port = port }
+    if vim.bo[bufnr].filetype == "php" or #vim.fn.glob(buf_dir .. "/*.php", false, true) > 0 then
+        return { kind = "php", root = buf_dir, docroot = buf_dir, port = 8000 }
     end
 
     -- ── Vite / frontend detection ────────────────────────────────────────────
@@ -211,8 +193,9 @@ function M.detect(bufnr)
         return is_file(dir .. "/index.html")
     end)
 
-    if static_root then
-        return { kind = "static", root = static_root, docroot = static_root, port = 5500 }
+    if static_root or vim.bo[bufnr].filetype == "html" then
+        local root = static_root or buf_dir
+        return { kind = "static", root = root, docroot = root, port = 5500 }
     end
 
     -- No recognised project
@@ -231,7 +214,10 @@ local function start_php(root, docroot, port)
         detached = false,
     }, function(code, signal)
         dbg(string.format("php -S exited: code=%d signal=%d root=%s", code, signal, root))
-        M._servers[root] = nil
+        handle:close()
+        if M._servers[root] and M._servers[root].handle == handle then
+            M._servers[root] = nil
+        end
     end)
 
     if not handle then
@@ -264,7 +250,10 @@ local function start_vite(root)
         detached = false,
     }, function(code, signal)
         dbg(string.format("%s dev exited: code=%d signal=%d root=%s", pm, code, signal, root))
-        M._servers[root] = nil
+        handle:close()
+        if M._servers[root] and M._servers[root].handle == handle then
+            M._servers[root] = nil
+        end
     end)
 
     if not handle then
@@ -285,35 +274,30 @@ local function start_static(root)
         return false
     end
     ls.start(root)
-    -- live-server tracks its own state; record it here too so we can skip duplicates
-    -- without calling ls.start() again (it already deduplicates, but we avoid even that call).
-    M._servers[root] = { kind = "static", port = 5500, handle = nil }
-    -- No info() here — live-server.nvim fires its own notification
-    return true
+    return M._servers[vim.uv.fs_realpath(root) or root] ~= nil
 end
 
 -- ─── Public API ───────────────────────────────────────────────────────────────
 
 --- Start the appropriate server for the buffer's project, if not already running.
-function M.start(bufnr)
-    if vim.g.dev_server_auto == false then
-        dbg("auto-dispatch disabled (vim.g.dev_server_auto == false)")
-        return
-    end
-
+function M.start(bufnr, opts)
+    opts = opts or {}
     bufnr = bufnr or vim.api.nvim_get_current_buf()
     local info_tbl = M.detect(bufnr)
-    if not info_tbl or info_tbl.kind == "none" then
-        dbg("no recognised project for buf " .. bufnr)
+    if not info_tbl then
+        if not opts.quiet then warn("Open a saved web file or a dev project first") end
         return
     end
 
-    local root = info_tbl.root
+    local root = vim.uv.fs_realpath(info_tbl.root) or info_tbl.root
 
     -- Check if another server is already running for this project
     local running = already_running(root)
     if running then
-        dbg(string.format("server already running for %s (kind=%s port=%s)", root, running.kind, tostring(running.port)))
+        if not opts.quiet then
+            info(running.port and ("Already running at http://127.0.0.1:" .. running.port)
+                or ("Dev server already running for " .. root))
+        end
         return
     end
 
@@ -381,10 +365,34 @@ function M.status()
     return table.concat(lines, "\n")
 end
 
+function M.stop_current()
+    local project = M.detect()
+    if project then
+        M.stop(vim.uv.fs_realpath(project.root) or project.root)
+    else
+        warn("No dev project for this buffer")
+    end
+end
+
 -- ─── Lifecycle autocmd ────────────────────────────────────────────────────────
 
+local lifecycle = vim.api.nvim_create_augroup("DevServerCleanup", { clear = true })
+vim.api.nvim_create_autocmd("User", {
+    group = lifecycle,
+    pattern = { "LiveServerStarted", "LiveServerStopped" },
+    callback = function(event)
+        local data = event.data
+        if not data or not data.root then return end
+        if event.match == "LiveServerStarted" then
+            M._servers[data.root] = { kind = "static", port = data.port }
+        else
+            M._servers[data.root] = nil
+        end
+    end,
+})
+
 vim.api.nvim_create_autocmd("VimLeavePre", {
-    group = vim.api.nvim_create_augroup("DevServerCleanup", { clear = true }),
+    group = lifecycle,
     callback = function()
         M.stop_all()
     end,

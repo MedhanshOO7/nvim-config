@@ -7,9 +7,6 @@ return {
     },
     init = function()
         vim.g.barbar_auto_setup = false
-        require("utils.status_style").load()
-        -- Shared NvChad separator
-        vim.g.ui_nvchad_separator = vim.g.ui_nvchad_separator or "round"
     end,
     config = function()
         require("ui.tabline").setup()

@@ -346,7 +346,6 @@ On first launch, `lazy.nvim` will automatically bootstrap itself, clone all plug
 | [L3MON4D3/LuaSnip](https://github.com/L3MON4D3/LuaSnip) | Extensible snippet engine used by blink.cmp |
 | [rafamadriz/friendly-snippets](https://github.com/rafamadriz/friendly-snippets) | Comprehensive community snippet collection |
 | [rachartier/tiny-inline-diagnostic.nvim](https://github.com/rachartier/tiny-inline-diagnostic.nvim) | Modern compiler-style curved diagnostic callouts |
-| [dnlhc/glance.nvim](https://github.com/dnlhc/glance.nvim) | VS Code-style peek definition, references, and implementations |
 | [Bekaboo/dropbar.nvim](https://github.com/Bekaboo/dropbar.nvim) | Clickable LSP symbol breadcrumb bar |
 
 Active server selection:
@@ -383,7 +382,6 @@ Active server selection:
 | [ThePrimeagen/harpoon](https://github.com/ThePrimeagen/harpoon) | Lightning-fast file pinning and switching |
 | [folke/flash.nvim](https://github.com/folke/flash.nvim) | 2D motion navigation with 2-character search labels |
 | [MagicDuck/grug-far.nvim](https://github.com/MagicDuck/grug-far.nvim) | Project-wide find and replace |
-| [stevearc/aerial.nvim](https://github.com/stevearc/aerial.nvim) | Live code outline sidebar |
 | [folke/trouble.nvim](https://github.com/folke/trouble.nvim) | Diagnostics, references, and results list |
 | [folke/todo-comments.nvim](https://github.com/folke/todo-comments.nvim) | Highlight and search `TODO`, `NOTE`, `FIX`, `PERF` comments |
 | [mbbill/undotree](https://github.com/mbbill/undotree) | Visual undo history graph |
@@ -530,10 +528,10 @@ The leader key is set to `<Space>`.
 | `gi` | Go to implementation | LSP |
 | `gr` | List references | LSP |
 | `K` | Hover documentation | LSP |
-| `<leader>vd` | **Peek Definition** in float overlay | glance.nvim |
-| `<leader>vr` | **Peek References** in float overlay | glance.nvim |
-| `<leader>vi` | **Peek Implementations** in float overlay | glance.nvim |
-| `<leader>vt` | **Peek Type Definitions** in float overlay | glance.nvim |
+| `<leader>vd` | **Peek Definition** with code preview | Snacks.picker |
+| `<leader>vr` | **Peek References** with code preview | Snacks.picker |
+| `<leader>vi` | **Peek Implementations** with code preview | Snacks.picker |
+| `<leader>vt` | **Peek Type Definitions** with code preview | Snacks.picker |
 | `<leader>ca` | Code actions with live diff preview | tiny-code-action |
 | `<leader>cf` | Format current file | conform.nvim |
 | `<leader>rn` | Rename symbol everywhere | Built-in LSP |
@@ -547,8 +545,8 @@ The leader key is set to `<Space>`.
 | `[d` / `]d` | Jump to previous / next diagnostic | Built-in Diagnostic |
 | `<leader>xx` | Diagnostics list (Workspace) | trouble.nvim |
 | `<leader>xd` | Diagnostics list (Current Buffer) | trouble.nvim |
-| `<leader>no` | Toggle code outline sidebar | aerial.nvim |
-| `<leader>nn` | Toggle floating outline navigator | aerial.nvim |
+| `<leader>no` | Toggle code outline sidebar | Trouble / Snacks.picker |
+| `<leader>nn` | Toggle floating outline navigator | Snacks.picker |
 
 ### Completion, Snippets & Saving
 
@@ -615,7 +613,9 @@ Snippet prefixes are expanded by LuaSnip with Tab/Shift+Tab placeholder navigati
 | `<leader>tv` | Open side terminal panel | toggleterm |
 | `<leader>tg` | Pick from active terminal sessions | toggleterm |
 | `<leader>ts` / `<leader>uT` | Choose terminal layout style | terminal_style |
-| `<leader>rr` | **Run code selection / block** | code_runner |
+| `<leader>rr` | Run the current file or Visual selection. HTML starts live preview. | Code Runner / Dev server |
+| `<leader>lv` | Start the current web project's server (static, PHP, or Vite) | Dev server |
+| `<leader>lV` | Stop the current web project's server | Dev server |
 | `<leader>rf` | **Run current file** | code_runner |
 | `<leader>rp` | **Run project** | code_runner |
 | `<leader>rc` | **Close runner window** | code_runner |
@@ -666,7 +666,6 @@ Snippet prefixes are expanded by LuaSnip with Tab/Shift+Tab placeholder navigati
 | `<leader>CM` | Switch Copilot Model | CopilotChat |
 | `<leader>Cp` | Copilot Open Panel | copilot.lua |
 | `<leader>Cs` | Copilot Status | copilot.lua |
-| `<leader>Cd` | Copilot Toggle Engine | copilot.lua |
 | `<leader>Ca` | Copilot Authenticate | copilot.lua |
 | `<M-w>` (insert) | Accept Copilot word | copilot.lua |
 | `<M-l>` (insert) | Accept Copilot line | copilot.lua |

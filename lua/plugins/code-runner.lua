@@ -1,43 +1,45 @@
 return {
     "CRAG666/code_runner.nvim",
-    ft = { "python", "c", "cpp", "javascript", "typescript", "markdown" },
+    ft = { "python", "c", "cpp", "javascript", "typescript", "lua", "php", "markdown" },
     cmd = { "RunCode", "RunFile", "RunProject", "RunClose" },
     keys = {
-        { "<leader>rf", function() require("utils.code_runner_notify").run_current_file() end, desc = "Run: Current file (notification)" },
+        {
+            "<leader>rf",
+            function()
+                require("utils.code_runner_notify").run_current_file()
+            end,
+            desc = "Run: Current file (notification)",
+        },
         { "<leader>rp", "<cmd>RunProject<cr>", desc = "Run: Project" },
         { "<leader>rc", "<cmd>RunClose<cr>", desc = "Run: Close runner window" },
     },
     opts = function()
         local is_win = vim.fn.has("win32") == 1
+        local function compile_and_run(compiler)
+            return function()
+                local executable = vim.fn.shellescape(vim.fn.tempname() .. (is_win and ".exe" or ""))
+                local include = vim.fn.shellescape(vim.fn.expand("%:p:h"))
+                return ("%s -Wall -Wextra -g -I%s $file -o %s && %s"):format(compiler, include, executable, executable)
+            end
+        end
         return {
             mode = "toggleterm",
             focus = true,
             startinsert = true,
             filetype = {
                 python = function()
-                    local py_bin = is_win and "python" or "python3"
-                    local venv_bin = is_win and "Scripts/python.exe" or "bin/python"
-                    local file_dir = vim.fn.expand("%:p:h")
-                    local venv = vim.env.VIRTUAL_ENV
-                    if not venv or venv == "" then
-                        local found = vim.fs.find({ ".venv", "venv" }, { upward = true, path = file_dir })[1]
-                        if found then
-                            venv = vim.fn.fnamemodify(found, ":p"):gsub("[/\\]$", "")
-                        end
-                    end
-                    if venv and vim.fn.executable(venv .. "/" .. venv_bin) == 1 then
-                        py_bin = venv .. "/" .. venv_bin
-                    end
-                    return string.format("%s -u", vim.fn.shellescape(py_bin))
+                    local directory = vim.api.nvim_buf_get_name(0) ~= "" and vim.fn.expand("%:p:h") or vim.fn.getcwd()
+                    local python = require("utils.python_env").for_project(directory)
+                        or (is_win and "python" or "python3")
+                    return string.format("%s -u", vim.fn.shellescape(python))
                 end,
-                typescript = "deno run --allow-all",
+                typescript = "deno run",
                 javascript = "node",
+                php = "php",
                 rust = is_win and { "cd $dir &&", "rustc $fileName &&", "$dir\\$fileNameWithoutExt.exe" }
                     or { "cd $dir &&", "rustc $fileName &&", "$dir/$fileNameWithoutExt" },
-                c = is_win and { "cd $dir &&", "gcc $fileName -o $fileNameWithoutExt.exe &&", "$dir\\$fileNameWithoutExt.exe" }
-                    or { "cd $dir &&", "gcc $fileName -o /tmp/$fileNameWithoutExt &&", "/tmp/$fileNameWithoutExt" },
-                cpp = is_win and { "cd $dir &&", "g++ -std=c++20 $fileName -o $fileNameWithoutExt.exe &&", "$dir\\$fileNameWithoutExt.exe" }
-                    or { "cd $dir &&", "g++ -std=c++20 $fileName -o /tmp/$fileNameWithoutExt &&", "/tmp/$fileNameWithoutExt" },
+                c = compile_and_run("gcc -std=c17"),
+                cpp = compile_and_run("g++ -std=c++20"),
                 sh = "bash",
                 zsh = "zsh",
                 ps1 = "powershell -ExecutionPolicy Bypass -File",
@@ -46,6 +48,7 @@ return {
                 lua = "nvim -l",
                 go = "go run",
                 markdown = "report-tool $fileName",
+                html = "xdg-open $fileName",
             },
         }
     end,

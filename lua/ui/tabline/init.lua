@@ -245,7 +245,6 @@ end
 
 function M.setup()
     setup_barbar()
-    vim.schedule(setup_barbar)
 
     local group = vim.api.nvim_create_augroup("barbar_dynamic_hl", { clear = true })
 
@@ -253,17 +252,13 @@ function M.setup()
     vim.api.nvim_create_autocmd("User", {
         group = group,
         pattern = "StatusStyleChanged",
-        callback = function()
-            setup_barbar()
-            vim.schedule(setup_barbar)
-        end,
+        callback = setup_barbar,
     })
 
     vim.api.nvim_create_autocmd("ColorScheme", {
         group = group,
         callback = function()
-            apply()
-            vim.schedule(setup_barbar)
+            vim.schedule(apply)
         end,
     })
 

@@ -236,6 +236,16 @@ return {
                 preset = "telescope",
             },
             sources = {
+                outline_sidebar = {
+                    title = "Outline",
+                    finder = "treesitter_symbols",
+                    format = "lsp_symbol",
+                    tree = true,
+                    filter = { default = true },
+                    layout = { preset = "right", preview = false },
+                    auto_close = false,
+                    jump = { close = false },
+                },
                 select = {
                     layout = {
                         preset = "select",

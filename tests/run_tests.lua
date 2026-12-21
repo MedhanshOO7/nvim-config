@@ -260,7 +260,7 @@ describe("Dadbod & MariaDB Utilities (lua/utils/dadbod.lua)", function()
     local dadbod = require("utils.dadbod")
 
     -- Tests that query a live server only run when MariaDB answers
-    vim.fn.system(dadbod.get_mysql_bin() .. " -u root -s -N -e 'SELECT 1;'")
+    vim.fn.system({ dadbod.get_mysql_bin(), "-u", "root", "-s", "-N", "-e", "SELECT 1;" })
     local db_up = vim.v.shell_error == 0
     local function db_it(name, fn)
         if db_up then
@@ -290,8 +290,10 @@ describe("Dadbod & MariaDB Utilities (lua/utils/dadbod.lua)", function()
     end)
 
     db_it("describe table should fetch schema correctly from MariaDB", function()
-        local schema = vim.fn.systemlist("mariadb -D ccet_committees -t -e 'DESCRIBE Committees;'")
-        assert_true(#schema > 0, "DESCRIBE Committees should return schema lines")
+        local connection = dadbod.connection("mariadb://root@/ccet_committees")
+        assert_not_nil(connection, "fixture database URL should resolve")
+        local schema = dadbod.query_lines(connection, dadbod.describe_sql("Committees"), true)
+        assert_true(schema and #schema > 0, "DESCRIBE Committees should return schema lines")
         local header_found = false
         local col_found = false
         for _, line in ipairs(schema) do
@@ -306,7 +308,7 @@ describe("Dadbod & MariaDB Utilities (lua/utils/dadbod.lua)", function()
         local buf = vim.api.nvim_create_buf(false, true)
         vim.api.nvim_buf_set_name(buf, "/tmp/test_query.sql")
         vim.bo[buf].filetype = "sql"
-        vim.b[buf].db = "mariadb://root@127.0.0.1:3306/ccet_committees"
+        vim.b[buf].db = "mariadb://root@/ccet_committees"
         vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "SELECT Committee_ID, Committee FROM Committees LIMIT 2;" })
 
         -- Switch to test buffer and run query
@@ -350,7 +352,7 @@ describe("Dadbod & MariaDB Utilities (lua/utils/dadbod.lua)", function()
         local buf = vim.api.nvim_create_buf(false, true)
         vim.api.nvim_buf_set_name(buf, "/tmp/test_rerun_suite.sql")
         vim.bo[buf].filetype = "sql"
-        vim.b[buf].db = "mariadb://root@127.0.0.1:3306/ccet_committees"
+        vim.b[buf].db = "mariadb://root@/ccet_committees"
 
         local orig_win = vim.api.nvim_get_current_win()
         vim.api.nvim_set_current_buf(buf)

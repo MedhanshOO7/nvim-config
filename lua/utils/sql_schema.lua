@@ -32,30 +32,14 @@ local config = {
 local schema_bufnr = nil
 local schema_winid = nil
 local is_visible = false
+local schema_connection
 
 -- ---------------------------------------------------------------------------
 -- Helpers
 -- ---------------------------------------------------------------------------
 
-local function get_db_name()
-    local bufnr = vim.api.nvim_get_current_buf()
-    local db_url = config.db_url or vim.b[bufnr].db or vim.g.db or vim.env.DATABASE_URL or ""
-    local name = db_url:match("mariadb://[^/]+/([^?]+)")
-        or db_url:match("mysql://[^/]+/([^?]+)")
-        or db_url:match("postgres://[^/]+/([^?]+)")
-    return name, db_url
-end
-
-local function get_mysql_bin()
-    local xampp_mysql = "/opt/lampp/bin/mysql"
-    if vim.fn.executable(xampp_mysql) == 1 then
-        return xampp_mysql
-    elseif vim.fn.executable("mariadb") == 1 then
-        return "mariadb"
-    elseif vim.fn.executable("mysql") == 1 then
-        return "mysql"
-    end
-    return "mysql"
+local function get_connection()
+    return require("utils.dadbod").connection(config.db_url)
 end
 
 local function ensure_schema_buf()
@@ -133,42 +117,16 @@ end
 -- Schema fetching
 -- ---------------------------------------------------------------------------
 
-function M.get_tables(db_name)
-    local bin = get_mysql_bin()
-    local cmd = string.format("%s -u root -D %s -s -N -e 'SHOW TABLES;'", bin, vim.fn.shellescape(db_name))
-    local result = vim.fn.systemlist(cmd)
-    local tables = {}
-    for _, t in ipairs(result) do
-        local n = vim.trim(t)
-        if n ~= "" then
-            table.insert(tables, n)
-        end
-    end
-    return tables
+function M.get_tables(connection)
+    return require("utils.dadbod").query_lines(connection, "SHOW TABLES;") or {}
 end
 
-function M.get_columns(db_name, table_name)
-    local bin = get_mysql_bin()
-    local cmd = string.format(
-        "%s -u root -D %s -t -e %s",
-        bin,
-        vim.fn.shellescape(db_name),
-        vim.fn.shellescape("DESCRIBE `" .. table_name .. "`;")
-    )
-    local result = vim.fn.systemlist(cmd)
-    -- Skip the header and separator lines from DESCRIBE output.
-    local columns = {}
-    for _, line in ipairs(result) do
-        if line:find("^%+") or line:find("^Field") or line:find("^%s*$") then
-            goto continue
-        end
-        local col = line:match("^%s*([^%s|]+)")
-        if col then
-            table.insert(columns, col)
-        end
-        ::continue::
-    end
-    return columns
+function M.get_columns(connection, table_name)
+    local dadbod = require("utils.dadbod")
+    local rows = dadbod.query_lines(connection, dadbod.describe_sql(table_name)) or {}
+    return vim.tbl_map(function(row)
+        return row:match("^[^\t]+") or row
+    end, rows)
 end
 
 -- ---------------------------------------------------------------------------
@@ -177,9 +135,9 @@ end
 
 function M.render_schema()
     local buf = ensure_schema_buf()
-    local db_name, _ = get_db_name()
+    local connection = schema_connection
 
-    if not db_name or db_name == "" then
+    if not connection then
         local lines = {
             "  SQL Schema Viewer",
             "  ─────────────────",
@@ -194,7 +152,8 @@ function M.render_schema()
         return
     end
 
-    local ok, tables = pcall(M.get_tables, db_name)
+    local db_name = connection.database
+    local ok, tables = pcall(M.get_tables, connection)
     if not ok or #tables == 0 then
         local lines = {
             "  SQL Schema Viewer — " .. db_name,
@@ -215,7 +174,7 @@ function M.render_schema()
 
     for _, table_name in ipairs(tables) do
         table.insert(lines, "  󰓫 " .. table_name)
-        local ok2, columns = pcall(M.get_columns, db_name, table_name)
+        local ok2, columns = pcall(M.get_columns, connection, table_name)
         if ok2 and #columns > 0 then
             for _, col in ipairs(columns) do
                 table.insert(lines, "    ├─ " .. col)
@@ -245,6 +204,9 @@ function M.open()
     local width = config.width
     local height = config.height
 
+    if vim.api.nvim_get_current_buf() ~= schema_bufnr then
+        schema_connection = get_connection()
+    end
     local buf = ensure_schema_buf()
     M.render_schema()
 
@@ -300,13 +262,14 @@ end
 -- ---------------------------------------------------------------------------
 
 function M.pick_table()
-    local db_name, _ = get_db_name()
-    if not db_name or db_name == "" then
+    local connection = get_connection()
+    if not connection then
         vim.notify("No database connected. Use <leader>Ds to select one.", vim.log.levels.WARN, { title = "SQL Schema" })
         return
     end
 
-    local ok, tables = pcall(M.get_tables, db_name)
+    local db_name = connection.database
+    local ok, tables = pcall(M.get_tables, connection)
     if not ok or #tables == 0 then
         vim.notify("No tables found in " .. db_name, vim.log.levels.WARN, { title = "SQL Schema" })
         return
@@ -329,7 +292,7 @@ function M.pick_table()
                 local selected = picker:selected()
                 if #selected == 0 then return end
                 local table_name = selected[1].text or selected[1]
-                M.pick_columns(db_name, table_name)
+                M.pick_columns(connection, table_name)
                 picker:close()
             end,
             open_sidebar = function(picker)
@@ -349,13 +312,15 @@ function M.pick_table()
         },
     }, function(_, item)
         if item then
-            M.pick_columns(db_name, item.text or item)
+            M.pick_columns(connection, item.text or item)
         end
     end)
 end
 
-function M.pick_columns(db_name, table_name)
-    local ok, columns = pcall(M.get_columns, db_name, table_name)
+function M.pick_columns(connection, table_name)
+    local db_name = connection.database
+    local ok, columns = pcall(M.get_columns, connection, table_name)
+
     if not ok or #columns == 0 then
         vim.notify("No columns found for " .. table_name, vim.log.levels.WARN, { title = "SQL Schema" })
         return

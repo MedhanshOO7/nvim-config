@@ -61,6 +61,7 @@ return {
     -- Standalone plugin-less keybinds for west
     {
         dir = vim.fn.stdpath("config"),
+        virtual = true,
         name = "zephyr-keybinds",
         lazy = false,
         config = function()

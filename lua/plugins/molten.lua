@@ -1,6 +1,7 @@
 -- Kitty graphics protocol is the configured image backend
 local image_backend = "kitty"
 local image_enabled = image_backend ~= "none"
+local notebook_pairs = {}
 
 local function jupytext_bin()
     local local_bin = vim.fn.expand("~/.venvs/neovim/bin/jupytext")
@@ -88,8 +89,7 @@ local function open_notebook_buffer(args)
     end
 
     local py_path = percent_path(ipynb_path)
-    vim.g.__molten_ipynb_pairs = vim.g.__molten_ipynb_pairs or {}
-    vim.g.__molten_ipynb_pairs[py_path] = ipynb_path
+    notebook_pairs[py_path] = ipynb_path
 
     vim.b[source_buf].molten_notebook_redirecting = true
     vim.bo[source_buf].bufhidden = "wipe"
@@ -179,8 +179,7 @@ return {
                 pattern = "*.py",
                 callback = function(args)
                     local py_path = vim.fn.fnamemodify(args.file, ":p")
-                    local pairs = vim.g.__molten_ipynb_pairs or {}
-                    local ipynb_path = pairs[py_path]
+                    local ipynb_path = notebook_pairs[py_path]
                     if ipynb_path then
                         vim.b[args.buf].molten_ipynb_source = ipynb_path
                     end

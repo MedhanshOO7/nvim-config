@@ -34,7 +34,7 @@ return {
             css = true,
             css_fn = true,
             mode = "virtualtext",
-            tailwind = true,
+            tailwind = false, -- Tailwind Tools provides project-aware class swatches.
             sass = { enable = true, parsers = { css = true } },
             virtualtext = "󰝤 ",
             always_update = false,

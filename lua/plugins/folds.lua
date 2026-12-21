@@ -12,14 +12,14 @@ return {
         config = function()
             -- Show fold column with better visibility for UX
             vim.o.foldcolumn = "1" -- Show fold column with width 1
-            vim.o.foldlevel = 99 -- Start with folds open (can be closed with zm/zM)
+            vim.o.foldlevel = 99 -- UFO closes the configured kinds after folds are available
             vim.o.foldlevelstart = 99
             vim.o.foldenable = true
 
             -- Enhanced fold text handler with better UX
             local handler = function(virtText, lnum, endLnum, width, truncate)
                 local newVirtText = {}
-                local lineCount = endLnum - lnum
+                local lineCount = endLnum - lnum + 1
                 local suffix = ("  %d lines "):format(lineCount)
                 local targetWidth = width - vim.fn.strdisplaywidth(suffix)
                 local curWidth = 0
@@ -47,11 +47,23 @@ return {
             require("ufo").setup({
                 open_fold_hl_timeout = 150,
                 fold_virt_text_handler = handler,
+                -- Tree-sitter exposes the node type as the fold kind.
                 close_fold_kinds_for_ft = {
-                    default = {},
+                    default = {
+                        "function_declaration",
+                        "function_definition",
+                        "function_expression",
+                        "function_item",
+                        "arrow_function",
+                        "generator_function",
+                        "generator_function_declaration",
+                        "method_declaration",
+                        "method_definition",
+                        "lambda_expression",
+                    },
                     json = { "array" },
-                    c = { "comment" },
-                    cpp = { "comment" },
+                    c = { "comment", "function_definition" },
+                    cpp = { "comment", "function_definition", "lambda_expression" },
                 },
                 preview = {
                     win_config = {

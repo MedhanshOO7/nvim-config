@@ -60,12 +60,17 @@ return {
             vim.g.db_ui_auto_execute_table_helpers = true
             vim.g.db_ui_save_location = vim.fn.stdpath("data") .. "/db_ui"
 
+            -- Dadbod's MariaDB adapter resolves the client through PATH.
+            if vim.fn.executable("mariadb") == 0 and vim.fn.executable("/opt/lampp/bin/mariadb") == 1 then
+                vim.env.PATH = (vim.env.PATH or "") .. ":/opt/lampp/bin"
+            end
+
             local user = os.getenv("MARIADB_USER") or "root"
             local pass = os.getenv("MARIADB_PASSWORD")
             local auth = pass and (user .. ":" .. pass) or user
             local host = "127.0.0.1:3306"
 
-            local dbs = {
+            local databases = {
                 "ccet_committees",
                 "campus_placement",
                 "banking_dbms",
@@ -75,10 +80,9 @@ return {
                 "computational_data",
             }
 
-            vim.g.dbs = {}
-            for _, name in ipairs(dbs) do
-                table.insert(vim.g.dbs, { name = name, url = ("mariadb://%s@%s/%s"):format(auth, host, name) })
-            end
+            vim.g.dbs = vim.tbl_map(function(name)
+                return { name = name, url = ("mariadb://%s@%s/%s"):format(auth, host, name) }
+            end, databases)
         end,
     },
 }

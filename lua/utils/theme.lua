@@ -313,6 +313,10 @@ local function apply_editor_chrome(transparent)
     local sidebar_bg = transparent and "NONE" or blend(normal_fg, normal_bg, 0.04)
     local soft_edge = blend(comment, normal_bg, 0.60)
 
+    local completion_accent = blend("#9ae1cf", accent, 0.55)
+    local completion_bg = blend(completion_accent, normal_bg, 0.07)
+    local completion_border = blend(completion_accent, normal_bg, 0.36)
+
     local highlights = {
         -- ── Editor chrome ─────────────────────────────────────────────────────
         Normal = { fg = normal_fg, bg = transparent and "NONE" or normal_bg },
@@ -334,6 +338,14 @@ local function apply_editor_chrome(transparent)
         PmenuSel = { fg = normal_fg, bg = blend(accent, normal_bg, 0.20), bold = true },
         PmenuSbar = { bg = blend(comment, normal_bg, 0.18) },
         PmenuThumb = { bg = blend(accent, normal_bg, 0.42) },
+        BlinkCmpMenu = { fg = normal_fg, bg = completion_bg },
+        BlinkCmpMenuBorder = { fg = completion_border, bg = completion_bg },
+        BlinkCmpMenuSelection = { bg = blend(completion_accent, completion_bg, 0.22) },
+        BlinkCmpLabel = { fg = normal_fg },
+        BlinkCmpLabelDetail = { fg = blend(normal_fg, completion_bg, 0.65) },
+        BlinkCmpLabelMatch = { fg = completion_accent, bold = true },
+        BlinkCmpDoc = { fg = normal_fg, bg = completion_bg },
+        BlinkCmpDocBorder = { fg = completion_border, bg = completion_bg },
         CopilotSuggestion = { fg = blend(comment, normal_bg, 0.65), italic = true },
         CopilotAnnotation = { fg = blend(comment, normal_bg, 0.60), italic = true },
 
@@ -557,23 +569,19 @@ local function apply_editor_chrome(transparent)
         vim.api.nvim_set_hl(0, group, value)
     end
 
-    -- Completion kind colours: only for themes that don't style blink.cmp
-    -- themselves (blink links every BlinkCmpKind<Kind> to one plain group).
+    -- Keep symbol colors consistent across the completion menu and theme changes.
     local kind_colors = {
-        Function = accent, Method = accent, Constructor = accent, Event = accent, File = accent,
-        Class = warning, Interface = warning, Struct = warning, Enum = warning, Unit = warning,
-        Snippet = warning, TypeParameter = warning,
-        Variable = accent_alt, Keyword = accent_alt, Folder = accent_alt, Module = accent_alt,
+        Function = completion_accent, Method = accent, Constructor = accent, Event = accent, File = accent,
+        Class = warning, Interface = accent_alt, Struct = warning, Enum = warning, Unit = warning,
+        Snippet = accent_alt, TypeParameter = warning,
+        Variable = blend(accent, normal_fg, 0.55), Keyword = accent_alt, Folder = accent_alt, Module = success,
         Operator = accent_alt,
         Constant = success, Value = success, EnumMember = success,
-        Property = normal_fg, Field = normal_fg, Text = normal_fg,
+        Property = normal_fg, Field = blend(accent_alt, normal_fg, 0.65), Text = normal_fg,
+        Table = completion_accent, Column = accent, Database = warning, Schema = success, Alias = accent_alt,
     }
     for kind, color in pairs(kind_colors) do
-        local group = "BlinkCmpKind" .. kind
-        local current = vim.api.nvim_get_hl(0, { name = group })
-        if vim.tbl_isempty(current) or current.link == "BlinkCmpKind" then
-            vim.api.nvim_set_hl(0, group, { fg = color })
-        end
+        vim.api.nvim_set_hl(0, "BlinkCmpKind" .. kind, { fg = color })
     end
 end
 
@@ -590,7 +598,6 @@ local function apply_catppuccin(theme, transparent)
             transparent_background = transparent,
             term_colors = true,
             integrations = {
-                aerial = true,
                 barbar = true,
                 bufferline = true,
                 cmp = true,

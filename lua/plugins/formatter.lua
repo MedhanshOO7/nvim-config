@@ -23,6 +23,7 @@ return {
                 javascriptreact = { "prettierd", "prettier", stop_after_first = true },
 
                 html = { "prettierd", "prettier", stop_after_first = true },
+                vue = { "prettierd", "prettier", stop_after_first = true },
                 css = { "prettierd", "prettier", stop_after_first = true },
                 scss = { "prettierd", "prettier", stop_after_first = true },
                 less = { "prettierd", "prettier", stop_after_first = true },
@@ -47,6 +48,26 @@ return {
             },
 
             formatters = {
+                php_cs_fixer = {
+                    cwd = function(self, ctx)
+                        local project = require("conform.util").root_file({
+                            ".php-cs-fixer.php", ".php-cs-fixer.dist.php", "composer.json",
+                        })(self, ctx)
+                        return project or vim.fs.dirname(ctx.filename)
+                    end,
+                    args = function(self, ctx)
+                        local args = { "fix", "--using-cache=no", "--sequential" }
+                        local configured = require("conform.util").root_file({
+                            ".php-cs-fixer.php", ".php-cs-fixer.dist.php",
+                        })(self, ctx)
+                        if not configured then
+                            args[#args + 1] = "--config=" .. vim.fn.stdpath("config") .. "/.php-cs-fixer.dist.php"
+                        end
+                        args[#args + 1] = "$FILENAME"
+                        return args
+                    end,
+                },
+
                 -- Respect a project's .clang-format when one exists; otherwise
                 -- fall back to a reasonable LLVM-based style with 4-space indent.
                 clang_format = {

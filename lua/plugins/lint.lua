@@ -40,6 +40,7 @@ return {
         -- not run here to avoid duplicate diagnostics.
         lint.linters_by_ft = {
             python = available("ruff") and { "ruff" } or {},
+            php = available("php") and { "php" } or {},
             lua = available("selene") and { "selene" } or {},
             sh = available("shellcheck") and { "shellcheck" } or {},
             bash = available("shellcheck") and { "shellcheck" } or {},

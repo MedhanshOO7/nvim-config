@@ -27,11 +27,11 @@ return {
 
                 venv = vim.fs.normalize(venv)
 
-                local python = vim.fs.joinpath(venv, "bin", "python")
+                local python = require("utils.python_env").interpreter(venv)
 
-                if vim.fn.executable(python) ~= 1 then
+                if not python then
                     vim.notify(
-                        "Python interpreter not found: " .. python,
+                        "Python interpreter not found in: " .. venv,
                         vim.log.levels.ERROR,
                         { title = "Python" }
                     )

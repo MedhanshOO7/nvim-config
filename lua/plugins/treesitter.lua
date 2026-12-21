@@ -57,10 +57,23 @@ return {
             }
             -- Async and a no-op when everything is installed; deferred off the startup path
             vim.api.nvim_create_autocmd("User", {
+                group = vim.api.nvim_create_augroup("user_treesitter_install", { clear = true }),
                 pattern = "VeryLazy",
                 once = true,
                 callback = function()
-                    ts.install(parsers)
+                    -- The installer counts query-only directories as installed.
+                    -- Retry wanted languages whose queries exist but parser is missing.
+                    local config = require("nvim-treesitter.config")
+                    local installed = config.get_installed("parsers")
+                    local queries = config.get_installed("queries")
+                    local incomplete = vim.tbl_filter(function(lang)
+                        return vim.list_contains(queries, lang) and not vim.list_contains(installed, lang)
+                    end, parsers)
+                    ts.install(parsers):await(function(err)
+                        if not err and #incomplete > 0 then
+                            ts.install(incomplete, { force = true })
+                        end
+                    end)
                 end,
             })
             vim.treesitter.language.register("json", "jsonc") -- main has no separate jsonc parser
@@ -81,9 +94,8 @@ return {
                         return
                     end
                     -- Only take over indentation where the parser ships indent queries
-                    local has_indents = pcall(vim.treesitter.query.get, lang, "indents")
-                        and vim.treesitter.query.get(lang, "indents")
-                    if has_indents then
+                    local ok, indents = pcall(vim.treesitter.query.get, lang, "indents")
+                    if ok and indents then
                         vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
                     end
                 end,

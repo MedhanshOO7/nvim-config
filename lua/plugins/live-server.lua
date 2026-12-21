@@ -17,12 +17,12 @@ return {
     init = function()
         -- live-server.nvim v0.2+: configured via vim.g.live_server global.
         -- The page opens through vim.ui.open (system default browser).
-        vim.g.live_server = { port = 5500 }
+        vim.g.live_server = vim.g.live_server or { port = 5500 }
 
         -- Master switch for automatic server dispatch.
         -- Set to false to disable auto-start while keeping keybindings.
         if vim.g.dev_server_auto == nil then
-            vim.g.dev_server_auto = true
+            vim.g.dev_server_auto = false
         end
     end,
     config = function()
@@ -51,7 +51,7 @@ return {
                 -- Defer so the buffer is fully settled before we inspect it.
                 vim.schedule(function()
                     if not vim.api.nvim_buf_is_valid(ev.buf) then return end
-                    require("utils.dev_server").start(ev.buf)
+                    require("utils.dev_server").start(ev.buf, { quiet = true })
                 end)
             end,
         })
@@ -60,20 +60,16 @@ return {
         {
             "<leader>lv",
             function()
-                local dir = vim.fn.expand("%:p:h")
-                if dir ~= "" and dir ~= "." then
-                    vim.cmd("LiveServerStart " .. vim.fn.fnameescape(dir))
-                    vim.notify(
-                        "Live Server started serving: " .. vim.fn.expand("%:t"),
-                        vim.log.levels.INFO,
-                        { title = "Live Server" }
-                    )
-                else
-                    vim.cmd("LiveServerStart")
-                end
+                require("utils.dev_server").start()
             end,
-            desc = "Live Server Start (Current Directory)",
+            desc = "Start the current project's dev server",
         },
-        { "<leader>lV", "<cmd>LiveServerStop<cr>", desc = "Live Server Stop" },
+        {
+            "<leader>lV",
+            function()
+                require("utils.dev_server").stop_current()
+            end,
+            desc = "Stop the current project's dev server",
+        },
     },
 }

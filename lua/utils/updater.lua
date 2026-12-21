@@ -5,6 +5,14 @@ local config_dir = vim.fn.stdpath("config")
 function M.update()
     vim.notify("Checking for configuration updates... ", vim.log.levels.INFO, { title = "Config Updater" })
 
+    local function sync_plugins()
+        local ok_lazy, lazy = pcall(require, "lazy")
+        if ok_lazy then
+            vim.notify("Syncing plugins with Lazy.nvim... ", vim.log.levels.INFO, { title = "Config Updater" })
+            lazy.sync({ show = false })
+        end
+    end
+
     -- Step 1: Check if git repo
     vim.system({ "git", "-C", config_dir, "rev-parse", "--is-inside-work-tree" }, { text = true }, function(check_res)
         if check_res.code ~= 0 then
@@ -35,6 +43,7 @@ function M.update()
                     local output = vim.trim(pull_res.stdout or "")
                     if output:find("Already up to date") or output:find("Current branch is up to date") then
                         vim.notify("Your Neovim config is already up to date! ", vim.log.levels.INFO, { title = "Config Updater" })
+                        sync_plugins()
                         return
                     end
 
@@ -51,11 +60,7 @@ function M.update()
                             vim.notify(msg, vim.log.levels.INFO, { title = "Config Updater" })
 
                             -- Step 5: Automatically sync Lazy plugins if lazy-lock changed
-                            local ok_lazy, lazy = pcall(require, "lazy")
-                            if ok_lazy then
-                                vim.notify("Syncing plugins with Lazy.nvim... ", vim.log.levels.INFO, { title = "Config Updater" })
-                                lazy.sync({ show = false })
-                            end
+                            sync_plugins()
                         end)
                     end)
                 end)

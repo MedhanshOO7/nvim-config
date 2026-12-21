@@ -173,7 +173,6 @@ function M.setup()
         callback = function()
             parts.reset_palette()
             apply()
-            vim.schedule(refresh_tabline)
         end,
     })
 end

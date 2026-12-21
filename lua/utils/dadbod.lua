@@ -2,6 +2,7 @@ local M = {}
 
 local output_bufnr = nil
 local output_winid = nil
+local latest_query = 0
 
 function M.get_mysql_bin()
     local xampp_mysql = "/opt/lampp/bin/mysql"
@@ -15,9 +16,69 @@ function M.get_mysql_bin()
     return "mysql"
 end
 
+function M.connection(url)
+    require("lazy").load({ plugins = { "vim-dadbod" } })
+    local ok, resolved = pcall(vim.fn["db#resolve"], url or "")
+    if not ok then
+        return nil
+    end
+
+    local parsed = vim.fn["db#url#parse"](resolved)
+    if parsed.scheme ~= "mysql" and parsed.scheme ~= "mariadb" then
+        return nil
+    end
+    local database = (parsed.path or ""):gsub("^/", "")
+    if database == "" then
+        return nil
+    end
+
+    local password = parsed.password
+    parsed.password = nil
+    local command = vim.fn["db#adapter#dispatch"](vim.fn["db#url#format"](parsed), "interactive")
+    command[1] = M.get_mysql_bin()
+    command[#command] = "--database=" .. database
+    if parsed.host and parsed.port and not parsed.host:find("/", 1, true)
+        and not (parsed.params or {}).protocol and not (parsed.params or {}).socket then
+        table.insert(command, 2, "--protocol=TCP")
+    end
+    return { command = command, database = database, password = password }
+end
+
+local function has_selected_connection()
+    return vim.w.db or vim.t.db or vim.b.db or vim.g.db or vim.env.DATABASE_URL
+end
+
+local function query_command(connection, sql, tabular)
+    local args = tabular and { "-t", "-e", sql } or { "-s", "-N", "-e", sql }
+    local opts = { text = true }
+    if connection.password then
+        opts.env = { MYSQL_PWD = connection.password }
+    end
+    return vim.list_extend(vim.deepcopy(connection.command), args), opts
+end
+
+function M.query_lines(connection, sql, tabular)
+    local command, opts = query_command(connection, sql, tabular)
+    local ok, process = pcall(vim.system, command, opts)
+    if not ok then
+        return nil
+    end
+    local result = process:wait(5000)
+    if result.code == 0 then
+        return vim.split(result.stdout or "", "\n", { trimempty = true })
+    end
+end
+
+function M.describe_sql(table_name)
+    return "DESCRIBE `" .. table_name:gsub("`", "``") .. "`;"
+end
+
 function M.get_databases()
     local bin = M.get_mysql_bin()
-    local result = vim.fn.systemlist(bin .. " -u root -s -N -e 'SHOW DATABASES;'")
+    local result = vim.fn.systemlist({ bin, "-u", "root", "-s", "-N", "-e", "SHOW DATABASES;" })
+    if vim.v.shell_error ~= 0 then
+        return {}
+    end
     local ignored = {
         information_schema = true,
         performance_schema = true,
@@ -36,6 +97,7 @@ function M.get_databases()
 end
 
 function M.select_database(callback)
+    local bufnr = vim.api.nvim_get_current_buf()
     local databases = M.get_databases()
 
     if #databases == 0 then
@@ -49,9 +111,8 @@ function M.select_database(callback)
             return "󰆼 " .. item
         end,
     }, function(choice)
-        if choice then
-            local bufnr = vim.api.nvim_get_current_buf()
-            vim.b[bufnr].db = "mariadb://root@127.0.0.1:3306/" .. choice
+        if choice and vim.api.nvim_buf_is_valid(bufnr) then
+            vim.b[bufnr].db = "mariadb://root@/" .. vim.fn["db#url#encode"](choice)
             pcall(vim.fn["vim_dadbod_completion#fetch"], bufnr)
             vim.notify("Connected to: " .. choice, vim.log.levels.INFO, { title = "Dadbod / SQL" })
             if callback then
@@ -63,13 +124,9 @@ end
 
 function M.view_table_schema()
     local bufnr = vim.api.nvim_get_current_buf()
-    local db_url = vim.b[bufnr].db or vim.g.db or ""
-    local db_name = db_url:match("mariadb://[^/]+/([^?]+)") or db_url:match("mysql://[^/]+/([^?]+)")
-    local bin = M.get_mysql_bin()
-
-    local function show_schema_for_db(selected_db)
-        local cmd = string.format("%s -u root -D %s -s -N -e 'SHOW TABLES;'", bin, vim.fn.shellescape(selected_db))
-        local tables = vim.fn.systemlist(cmd)
+    local function show_schema(connection)
+        local selected_db = connection.database
+        local tables = M.query_lines(connection, "SHOW TABLES;") or {}
         if #tables == 0 then
             vim.notify("No tables found in " .. selected_db, vim.log.levels.WARN, { title = "Schema Viewer" })
             return
@@ -82,8 +139,11 @@ function M.view_table_schema()
             end,
         }, function(table_name)
             if not table_name then return end
-            local desc_cmd = string.format("%s -u root -D %s -t -e %s", bin, vim.fn.shellescape(selected_db), vim.fn.shellescape("DESCRIBE `" .. table_name .. "`;"))
-            local schema = vim.fn.systemlist(desc_cmd)
+            local schema = M.query_lines(connection, M.describe_sql(table_name), true)
+            if not schema then
+                vim.notify("Could not read table schema", vim.log.levels.ERROR, { title = "Schema Viewer" })
+                return
+            end
 
             local float_buf = vim.api.nvim_create_buf(false, true)
             vim.api.nvim_buf_set_lines(float_buf, 0, -1, false, schema)
@@ -115,113 +175,94 @@ function M.view_table_schema()
         end)
     end
 
-    if db_name and db_name ~= "" then
-        show_schema_for_db(db_name)
+    local connection = M.connection()
+    if connection then
+        show_schema(connection)
+    elseif has_selected_connection() then
+        vim.notify("Select a valid MySQL or MariaDB database connection", vim.log.levels.WARN, { title = "Schema Viewer" })
     else
-        M.select_database(function(choice)
-            if choice then
-                show_schema_for_db(choice)
+        M.select_database(function()
+            local selected = M.connection(vim.b[bufnr].db)
+            if selected then
+                show_schema(selected)
             end
         end)
     end
 end
 
--- Extract current statement around cursor in normal mode (delimited by semicolon or blank lines)
 local function get_current_statement()
-    local cur_line = vim.api.nvim_win_get_cursor(0)[1]
-    local total_lines = vim.api.nvim_buf_line_count(0)
-    local all_lines = vim.api.nvim_buf_get_lines(0, 0, total_lines, false)
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    local sql = table.concat(lines, "\n")
+    local position = cursor[2] + 1
+    for row = 1, cursor[1] - 1 do
+        position = position + #lines[row] + 1
+    end
 
-    -- Scan backwards to find the start of the current statement
-    local start_line = cur_line
-    while start_line > 1 do
-        local prev_text = vim.trim(all_lines[start_line - 1] or "")
-        if prev_text:sub(-1) == ";" then
-            break
+    local start, index = 1, 1
+    local quote, previous
+    while index <= #sql do
+        local char = sql:sub(index, index)
+        local next_char = sql:sub(index + 1, index + 1)
+        if quote then
+            if char == "\\" and quote ~= "`" or char == quote and next_char == quote then
+                index = index + 1
+            elseif char == quote then
+                quote = nil
+            end
+        elseif char == "'" or char == '"' or char == "`" then
+            quote = char
+        elseif char == "#" or char == "-" and next_char == "-"
+            and sql:sub(index + 2, index + 2):match("[%s%c]") then
+            index = (sql:find("\n", index, true) or (#sql + 1)) - 1
+        elseif char == "/" and next_char == "*" then
+            index = (sql:find("*/", index + 2, true) or #sql) + 1
+        elseif (char == "D" or char == "d")
+            and sql:sub(index, index + 9):lower():match("^delimiter[ \t]$")
+            and sql:sub(1, index - 1):match("[^\n]*$"):match("^%s*$") then
+            return nil
+        elseif char == ";" then
+            local statement = vim.trim(sql:sub(start, index))
+            if statement ~= ";" then
+                if position <= index then
+                    return statement
+                end
+                previous = statement
+            end
+            start = index + 1
         end
-        start_line = start_line - 1
+        index = index + 1
     end
 
-    -- Scan forwards to find the end of the current statement
-    local end_line = cur_line
-    while end_line <= total_lines do
-        local line_text = vim.trim(all_lines[end_line] or "")
-        if line_text:sub(-1) == ";" or end_line == total_lines then
-            break
-        end
-        end_line = end_line + 1
-    end
-
-    local statement_lines = {}
-    for i = start_line, end_line do
-        table.insert(statement_lines, all_lines[i])
-    end
-
-    local result = table.concat(statement_lines, "\n")
-    if vim.trim(result) == "" then
-        -- Fallback to whole buffer if empty
-        return table.concat(all_lines, "\n")
-    end
-    return result
+    local tail = vim.trim(sql:sub(start))
+    return tail ~= "" and tail or previous or ""
 end
 
 local function get_sql_text(mode)
     if mode == "v" or mode == "V" or mode == "\22" then
-        -- Visual selection
-        local _, srow, scol = unpack(vim.fn.getpos("'<"))
-        local _, erow, ecol = unpack(vim.fn.getpos("'>"))
-        if srow > erow or (srow == erow and scol > ecol) then
-            srow, erow = erow, srow
-            scol, ecol = ecol, scol
-        end
-        local lines = vim.api.nvim_buf_get_lines(0, srow - 1, erow, false)
-        if #lines == 0 then return "" end
-        if #lines == 1 then
-            lines[1] = string.sub(lines[1], scol, ecol)
-        else
-            lines[1] = string.sub(lines[1], scol)
-            lines[#lines] = string.sub(lines[#lines], 1, ecol)
-        end
-        return table.concat(lines, "\n")
-    else
-        -- Normal mode: execute current statement / query under cursor
-        return get_current_statement()
+        local active = vim.api.nvim_get_mode().mode == mode
+        local first = vim.fn.getpos(active and "v" or "'<")
+        local last = vim.fn.getpos(active and "." or "'>")
+        return table.concat(vim.fn.getregion(first, last, { type = mode }), "\n")
     end
+    return get_current_statement()
 end
 
-function M.run_sql(mode)
-    local cur_win = vim.api.nvim_get_current_win()
-    local cur_buf = vim.api.nvim_get_current_buf()
-
-    local db_url = vim.b[cur_buf].db or vim.g.db or vim.env.DATABASE_URL or ""
-    local db_name = db_url:match("mariadb://[^/]+/([^?]+)") or db_url:match("mysql://[^/]+/([^?]+)")
-
-    if not db_name or db_name == "" then
-        M.select_database(function()
-            vim.schedule(function()
-                M.run_sql(mode)
-            end)
-        end)
-        return
-    end
-
-    local sql = get_sql_text(mode)
-    if not sql or vim.trim(sql) == "" then
-        vim.notify("SQL query is empty", vim.log.levels.WARN, { title = "Dadbod / SQL" })
-        return
-    end
-
-    local bin = M.get_mysql_bin()
+local function execute_query(connection, sql, cur_win, cur_buf)
+    local db_name = connection.database
+    local cmd, opts = query_command(connection, sql, true)
     local start_time = vim.uv.hrtime()
-    local cmd = { bin, "-u", "root", "-D", db_name, "-t", "-e", sql }
+    latest_query = latest_query + 1
+    local query_id = latest_query
 
-    vim.notify("Executing query on [" .. db_name .. "]... 󱐌", vim.log.levels.INFO, { title = "SQL Runner" })
+    vim.notify("Executing query on [" .. db_name .. "]…", vim.log.levels.INFO, { title = "SQL Runner" })
 
-    -- Run query asynchronously via vim.system to prevent freezing Neovim
-    vim.system(cmd, { text = true }, function(obj)
+    local started = pcall(vim.system, cmd, opts, function(obj)
         local duration = (vim.uv.hrtime() - start_time) / 1e6
-
         vim.schedule(function()
+            if query_id ~= latest_query then
+                return
+            end
             -- Create or reuse output buffer
             if not output_bufnr or not vim.api.nvim_buf_is_valid(output_bufnr) then
                 output_bufnr = vim.api.nvim_create_buf(false, true)
@@ -248,7 +289,7 @@ function M.run_sql(mode)
             local header = {
                 string.format("/* Database: %s | Client: %s | Time: %.2f ms | Status: %s */",
                     db_name,
-                    vim.fn.fnamemodify(bin, ":t"),
+                    vim.fn.fnamemodify(cmd[1], ":t"),
                     duration,
                     is_error and "ERROR (" .. obj.code .. ")" or "SUCCESS"
                 ),
@@ -274,18 +315,14 @@ function M.run_sql(mode)
             vim.api.nvim_buf_set_lines(output_bufnr, 0, -1, false, all_lines)
             vim.bo[output_bufnr].modifiable = false
 
-            -- Display in split window
-            if not output_winid or not vim.api.nvim_win_is_valid(output_winid) then
+            -- Open the split only while the editor is still at the query origin.
+            if vim.api.nvim_get_current_win() == cur_win and vim.api.nvim_get_current_buf() == cur_buf
+                and (not output_winid or not vim.api.nvim_win_is_valid(output_winid)
+                    or vim.api.nvim_win_get_tabpage(output_winid) ~= vim.api.nvim_get_current_tabpage()) then
                 vim.cmd("botright 14split")
                 output_winid = vim.api.nvim_get_current_win()
                 vim.api.nvim_win_set_buf(output_winid, output_bufnr)
-            else
-                vim.api.nvim_win_set_buf(output_winid, output_bufnr)
-            end
-
-            -- Keep focus in the code editor window so the user can continue typing immediately
-            if cur_win and vim.api.nvim_win_is_valid(cur_win) then
-                pcall(vim.api.nvim_set_current_win, cur_win)
+                vim.api.nvim_set_current_win(cur_win)
             end
 
             if is_error then
@@ -294,6 +331,41 @@ function M.run_sql(mode)
                 vim.notify(string.format("Query executed in %.2f ms ", duration), vim.log.levels.INFO, { title = "SQL Runner" })
             end
         end)
+    end)
+    if not started then
+        vim.notify("Could not start the SQL client", vim.log.levels.ERROR, { title = "SQL Runner" })
+    end
+end
+
+function M.run_sql(mode)
+    local cur_win = vim.api.nvim_get_current_win()
+    local cur_buf = vim.api.nvim_get_current_buf()
+    local sql = get_sql_text(mode)
+    if not sql then
+        vim.notify("Use a visual selection for scripts with a custom DELIMITER", vim.log.levels.WARN, { title = "SQL Runner" })
+        return
+    end
+    if vim.trim(sql) == "" then
+        vim.notify("SQL query is empty", vim.log.levels.WARN, { title = "SQL Runner" })
+        return
+    end
+
+    local connection = M.connection()
+    if connection then
+        execute_query(connection, sql, cur_win, cur_buf)
+        return
+    end
+
+    if has_selected_connection() then
+        vim.notify("Select a valid MySQL or MariaDB database connection", vim.log.levels.WARN, { title = "SQL Runner" })
+        return
+    end
+
+    M.select_database(function()
+        local selected = M.connection(vim.b[cur_buf].db)
+        if selected then
+            execute_query(selected, sql, cur_win, cur_buf)
+        end
     end)
 end
 

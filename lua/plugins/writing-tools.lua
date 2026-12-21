@@ -20,25 +20,6 @@ return {
         end,
     },
     {
-        "stevearc/aerial.nvim",
-        cmd = { "AerialToggle", "AerialNavToggle" },
-        dependencies = {
-            "nvim-treesitter/nvim-treesitter",
-            "nvim-tree/nvim-web-devicons",
-        },
-        config = function()
-            require("aerial").setup({
-                backends = { "lsp", "treesitter", "markdown", "man" },
-                layout = {
-                    min_width = 28,
-                    default_direction = "right",
-                },
-                filter_kind = false,
-                show_guides = true,
-            })
-        end,
-    },
-    {
         "folke/twilight.nvim",
         cmd = "Twilight",
         config = function()
