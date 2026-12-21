@@ -3,13 +3,11 @@ return {
     -- Pin the stable v1 line. v2 is still in development and changes the
     -- configuration API (completion.list, sources, keymap commands, ...).
     version = "1.*",
-    dependencies = {
-        "rafamadriz/friendly-snippets",
-        "giuxtaposition/blink-cmp-copilot",
-        "L3MON4D3/LuaSnip",
-    },
     event = { "InsertEnter", "CmdlineEnter" },
     opts = {
+        enabled = function()
+            return vim.bo.filetype ~= "copilot-chat"
+        end,
         keymap = {
             preset = "none",
             ["<C-space>"] = { "show", "show_documentation", "hide_documentation" },
@@ -27,8 +25,15 @@ return {
             --   5. normal indentation
             ["<Tab>"] = {
                 function(cmp)
-                    local copilot_ok, copilot = pcall(require, "copilot.suggestion")
-                    if copilot_ok and copilot.is_visible() then
+                    local ok, copilot = pcall(require, "copilot.suggestion")
+                    local ghost = ok and copilot.is_visible()
+
+                    -- An item the user explicitly picked wins over ghost text.
+                    if cmp.is_menu_visible() and cmp.get_selected_item() then
+                        return cmp.accept()
+                    end
+
+                    if ghost then
                         copilot.accept()
                         return true
                     end
@@ -37,15 +42,23 @@ return {
                         return cmp.snippet_forward()
                     end
 
+                    -- One Tab completes the top item (no select-then-accept).
                     if cmp.is_menu_visible() then
-                        if cmp.accept() then
-                            return true
-                        end
-                        return cmp.select_next()
+                        return cmp.select_and_accept()
                     end
                 end,
-                "snippet_forward",
                 "fallback",
+            },
+            -- Word-by-word Copilot accept; plain word jump otherwise.
+            ["<C-Right>"] = {
+                function()
+                    local ok, copilot = pcall(require, "copilot.suggestion")
+                    if ok and copilot.is_visible() then
+                        copilot.accept_word()
+                        return true
+                    end
+                end,
+                "fallback_to_mappings",
             },
             ["<S-Tab>"] = {
                 function(cmp)
@@ -75,20 +88,20 @@ return {
             kind_icons = {
                 Copilot = "󰚩",
                 Text = "󰉿",
-                Method = "󰊕",
-                Function = "󰊕",
+                Method = "↳",
+                Function = "ƒ",
                 Constructor = "󰒓",
-                Field = "󰜢",
-                Variable = "󰆦",
-                Class = "󰌗",
-                Interface = "󱡠",
-                Module = "󰅩",
+                Field = "•",
+                Variable = "𝑥",
+                Class = "◇",
+                Interface = "◈",
+                Module = "▣",
                 Property = "󰜢",
                 Unit = "󰪚",
                 Value = "󰦨",
                 Enum = "󰦨",
                 Keyword = "󰌋",
-                Snippet = "󰔓",
+                Snippet = "󰉸",
                 Color = "󰏘",
                 File = "󰈔",
                 Reference = "󰬲",
@@ -101,9 +114,9 @@ return {
                 TypeParameter = "󰅲",
 
                 -- Database kinds
-                Table = "󰓫",
-                Column = "󰜢",
-                Database = "󰆼",
+                Table = "▦",
+                Column = "▥",
+                Database = "◉",
                 Schema = "",
                 Alias = "󰡱",
             },
@@ -115,7 +128,7 @@ return {
         },
 
         sources = {
-            default = { "snippets", "lsp", "path", "buffer", "copilot", "lazydev" },
+            default = { "snippets", "lsp", "path", "buffer" },
 
             providers = {
                 snippets = {
@@ -124,7 +137,12 @@ return {
                 lsp = {
                     name = "lsp",
                     module = "blink.cmp.sources.lsp",
-                    transform_items = function(_, items)
+                    transform_items = function(context, items)
+                        local ft = vim.bo[context.bufnr].filetype
+                        if ft ~= "sql" and ft ~= "mysql" and ft ~= "plsql" then
+                            return items
+                        end
+
                         local CompletionItemKind = vim.lsp.protocol.CompletionItemKind
                         local custom_kinds = { "Table", "Column", "Database", "Alias" }
 
@@ -166,29 +184,6 @@ return {
                         return items
                     end,
                 },
-                copilot = {
-                    name = "copilot",
-                    module = "blink-cmp-copilot",
-                    score_offset = 100,
-                    async = true,
-
-                    transform_items = function(_, items)
-                        local CompletionItemKind = vim.lsp.protocol.CompletionItemKind
-                        local kind_idx = CompletionItemKind.Copilot
-
-                        if not kind_idx then
-                            kind_idx = #CompletionItemKind + 1
-                            CompletionItemKind[kind_idx] = "Copilot"
-                        end
-
-                        for _, item in ipairs(items) do
-                            item.kind = kind_idx
-                        end
-
-                        return items
-                    end,
-                },
-
                 lazydev = {
                     name = "LazyDev",
                     module = "lazydev.integrations.blink",
@@ -261,11 +256,12 @@ return {
                 },
             },
 
-per_filetype = {
-    sql = { "dadbod", "lsp", "buffer", "snippets" },
-    mysql = { "dadbod", "lsp", "buffer", "snippets" },
-    plsql = { "dadbod", "lsp", "buffer", "snippets" },
-},
+            per_filetype = {
+                lua = { "lazydev", inherit_defaults = true },
+                sql = { "dadbod", "lsp", "buffer", "snippets" },
+                mysql = { "dadbod", "lsp", "buffer", "snippets" },
+                plsql = { "dadbod", "lsp", "buffer", "snippets" },
+            },
         },
 
         -- Fuzzy matching and frecency are on by default; keep them explicit so
@@ -295,13 +291,12 @@ per_filetype = {
 
             menu = {
                 border = "rounded",
-                max_height = 12,
+                max_height = 8,
                 draw = {
                     treesitter = { "lsp" },
-                    columns = {
-                        { "kind_icon", "label", "label_description", gap = 1 },
-                        { "kind" },
-                        { "source_name" },
+                    columns = { { "kind_icon" }, { "label" }, { "kind" } },
+                    components = {
+                        label = { width = { fill = true, max = 42 } },
                     },
                 },
             },
@@ -312,8 +307,10 @@ per_filetype = {
                 treesitter_highlighting = true,
                 window = {
                     border = "rounded",
-                    max_width = 80,
-                    max_height = 20,
+                    max_width = 48,
+                    max_height = 8,
+                    desired_min_width = 28,
+                    desired_min_height = 3,
                     scrollbar = true,
                 },
             },
@@ -330,19 +327,7 @@ per_filetype = {
             },
         },
 
-        -- signature = {
-        --     enabled = true,
-        --     window = {
-        --         border = "rounded",
-        --     },
-        -- },
-        signature = {
-            enabled = true,
-            window = {
-                border = "rounded",
-                max_height = 10,
-                scrollbar = true,
-            },
-        },
+        -- Noice owns automatic and manual LSP signature popups.
+        signature = { enabled = false },
     },
 }
