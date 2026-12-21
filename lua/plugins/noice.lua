@@ -1,5 +1,27 @@
 return {
     {
+        "rcarriga/nvim-notify",
+        main = "notify",
+        opts = {
+            timeout = 5000,
+            minimum_width = 40,
+            max_width = function()
+                return math.floor(vim.o.columns * 0.45)
+            end,
+            max_height = function()
+                return math.floor(vim.o.lines * 0.50)
+            end,
+            render = "compact",
+            top_down = false,
+            background_colour = "#000000",
+            on_open = function(win)
+                vim.api.nvim_set_option_value("wrap", true, { win = win })
+                vim.api.nvim_set_option_value("linebreak", true, { win = win })
+                vim.api.nvim_set_option_value("showbreak", "↪ ", { win = win })
+            end,
+        },
+    },
+    {
         "folke/noice.nvim",
         event = "VeryLazy",
 
@@ -9,34 +31,6 @@ return {
         },
 
         config = function()
-            ----------------------------------------------------------------------
-            -- nvim-notify
-            --
-            -- IMPORTANT:
-            -- Noice remains the notification manager.
-            -- nvim-notify is only the renderer used by Noice's `notify` view.
-            ----------------------------------------------------------------------
-
-            local notify = require("notify")
-
-            notify.setup({
-                timeout = 5000,
-                minimum_width = 40,
-                max_width = function()
-                    return math.floor(vim.o.columns * 0.45)
-                end,
-                max_height = function()
-                    return math.floor(vim.o.lines * 0.50)
-                end,
-                render = "compact",
-                top_down = false,
-                background_colour = "#000000",
-                on_open = function(win)
-                    vim.api.nvim_set_option_value("wrap", true, { win = win })
-                    vim.api.nvim_set_option_value("linebreak", true, { win = win })
-                    vim.api.nvim_set_option_value("showbreak", "↪ ", { win = win })
-                end,
-            })
             ----------------------------------------------------------------------
             -- Noice
             ----------------------------------------------------------------------
@@ -152,8 +146,6 @@ return {
                         view = nil, -- Let LSP config handle hover styling
                         opts = {
                             border = "rounded",
-                            max_width = math.max(60, math.floor(vim.o.columns * 0.5)),
-                            max_height = math.max(10, math.floor(vim.o.lines * 0.25)),
                         },
                     },
 
@@ -171,8 +163,7 @@ return {
 
                         opts = {
                             border = "rounded",
-                            max_width = math.max(60, math.floor(vim.o.columns * 0.5)),
-                            max_height = math.max(10, math.floor(vim.o.lines * 0.25)),
+                            size = { max_width = 60, max_height = 8 },
                         },
                     },
 
@@ -187,6 +178,17 @@ return {
                 ------------------------------------------------------------------
 
                 views = {
+                    -- Hard cap on hover / signature docs (they share the `hover`
+                    -- view) so huge docstrings can never fill the screen.
+                    hover = {
+                        border = { style = "rounded" },
+                        size = {
+                            max_width = 80,
+                            max_height = 16,
+                        },
+                        win_options = { wrap = true, linebreak = true },
+                    },
+
                     ----------------------------------------------------------------
                     -- Your command-line popup
                     ----------------------------------------------------------------
