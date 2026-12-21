@@ -5,8 +5,6 @@ return {
 
     dependencies = {
         "saghen/blink.cmp",
-        "folke/lazydev.nvim",
-        "b0o/schemastore.nvim",
     },
 
     config = function()
@@ -38,10 +36,7 @@ return {
         local blink_ok, blink = pcall(require, "blink.cmp")
 
         if blink_ok then
-            -- get_lsp_capabilities merges Blink's completion/signature
-            -- capabilities into the table we pass in, rather than replacing
-            -- the base client capabilities.
-            capabilities = blink.get_lsp_capabilities(capabilities)
+            capabilities = blink.get_lsp_capabilities(nil, true)
         end
 
         capabilities.textDocument.foldingRange = {
@@ -68,8 +63,8 @@ return {
             return vim.tbl_deep_extend("force", config or {}, {
                 border = float_border,
                 focusable = false,
-                max_width = math.floor(vim.o.columns * 0.40),
-                max_height = math.floor(vim.o.lines * 0.25),
+                max_width = math.max(40, math.floor(vim.o.columns * 0.40)),
+                max_height = math.max(8, math.floor(vim.o.lines * 0.25)),
             })
         end
 
@@ -102,7 +97,9 @@ return {
                 return
             end
 
-            local clients = vim.lsp.get_clients({ bufnr = bufnr })
+            local clients = vim.tbl_filter(function(client)
+                return client.name ~= "copilot"
+            end, vim.lsp.get_clients({ bufnr = bufnr }))
 
             if #clients > 0 then
                 vim.b[bufnr].lsp_suspended = true
@@ -121,7 +118,8 @@ return {
             end)
 
             vim.defer_fn(function()
-                if vim.api.nvim_buf_is_valid(bufnr) and #vim.lsp.get_clients({ bufnr = bufnr }) == 0 then
+                if vim.api.nvim_buf_is_valid(bufnr) and not vim.iter(vim.lsp.get_clients({ bufnr = bufnr }))
+                    :any(function(client) return client.name ~= "copilot" end) then
                     vim.notify("No language server reattached to this buffer", vim.log.levels.WARN)
                 end
             end, 500)
@@ -130,23 +128,6 @@ return {
         vim.keymap.set("n", "<leader>ll", function()
             toggle_lsp_buffer(0)
         end, { desc = "Toggle LSP for this buffer" })
-
-        -- ============================================================
-        -- LAZYDEV
-        -- ============================================================
-
-        local lazydev_ok, lazydev = pcall(require, "lazydev")
-
-        if lazydev_ok then
-            lazydev.setup({
-                library = {
-                    {
-                        path = "${3rd}/luv/library",
-                        words = { "vim%.uv" },
-                    },
-                },
-            })
-        end
 
         -- ============================================================
         -- DIAGNOSTICS
@@ -248,6 +229,11 @@ return {
             group = vim.api.nvim_create_augroup("user_lsp_attach", { clear = true }),
 
             callback = function(event)
+                local client = vim.lsp.get_client_by_id(event.data.client_id)
+                if not client or client.name == "copilot" then
+                    return
+                end
+
                 -- Disable LSP for very large files.
                 if vim.b[event.buf].large_file or vim.b[event.buf].bigfile then
                     vim.schedule(function()
@@ -265,8 +251,6 @@ return {
 
                     return
                 end
-
-                local client = vim.lsp.get_client_by_id(event.data.client_id)
 
                 local function map_lsp(mode, lhs, rhs, desc)
                     vim.keymap.set(mode, lhs, rhs, {
@@ -351,7 +335,11 @@ return {
                 map_lsp({ "n", "v" }, "<leader>ca", smart_code_action, "Show suggested code fixes and actions")
 
                 -- Inlay hints.
-                if client and client:supports_method("textDocument/inlayHint") and vim.lsp.inlay_hint then
+                if client:supports_method("textDocument/inlayHint") and vim.lsp.inlay_hint then
+                    if not vim.b[event.buf].lsp_inlay_hints_initialized then
+                        vim.lsp.inlay_hint.enable(true, { bufnr = event.buf })
+                        vim.b[event.buf].lsp_inlay_hints_initialized = true
+                    end
                     map_lsp("n", "<leader>lI", function()
                         toggle_inlay_hints(event.buf)
                     end, "Turn inlay hints on or off")
@@ -363,11 +351,51 @@ return {
         -- LSP DETACH
         -- ============================================================
 
+        -- ============================================================
+        -- CRASH WATCHDOG
+        -- ============================================================
+        -- Nvim never restarts a server that died (OOM, SIGTERM, ...), so LSP
+        -- stayed dead until nvim was relaunched. Re-enable crashed servers,
+        -- at most 3 times per minute per server to avoid crash loops.
+        local restarts = {}
+        local function revive(name)
+            if vim.v.exiting ~= vim.NIL and vim.v.exiting ~= 0 then
+                return
+            end
+            local now = vim.uv.now()
+            local hist = vim.tbl_filter(function(t)
+                return now - t < 60000
+            end, restarts[name] or {})
+            if #hist >= 3 then
+                vim.notify(name .. " keeps crashing; use :lsp restart " .. name, vim.log.levels.ERROR, { title = "LSP" })
+                return
+            end
+            table.insert(hist, now)
+            restarts[name] = hist
+            vim.defer_fn(function()
+                vim.lsp.enable(name, false)
+                vim.lsp.enable(name)
+                vim.notify(name .. " crashed, restarted", vim.log.levels.WARN, { title = "LSP" })
+            end, 500)
+        end
+
         vim.api.nvim_create_autocmd("LspDetach", {
             group = vim.api.nvim_create_augroup("user_lsp_detach", { clear = true }),
 
             callback = function(event)
                 pcall(vim.lsp.buf.clear_references)
+
+                local c = vim.lsp.get_client_by_id(event.data.client_id)
+                if c and c.name ~= "copilot" then
+                    local name, id = c.name, c.id
+                    vim.schedule(function()
+                        local cl = vim.lsp.get_client_by_id(id)
+                        -- exited on its own (nonzero code/signal) and not by :lsp stop
+                        if (not cl or cl:is_stopped()) and vim.lsp.is_enabled(name) then
+                            revive(name)
+                        end
+                    end)
+                end
 
                 -- Attach/detach is routine; showing a notification for every
                 -- server is noise. Failures are still reported by Neovim.

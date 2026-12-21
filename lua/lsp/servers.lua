@@ -44,9 +44,12 @@ local function ts_ls_available()
     local version = bundled and bundled.version
 
     if not version then
-        local out = vim.fn.system({ "tsc", "--version" })
-        if vim.v.shell_error == 0 then
-            version = out:match("(%d+%.%d+%.%d+)")
+        local tsc = vim.fn.exepath("tsc")
+        if tsc ~= "" then
+            local result = vim.system({ tsc, "--version" }, { text = true }):wait(1500)
+            if result.code == 0 then
+                version = result.stdout:match("(%d+%.%d+%.%d+)")
+            end
         end
     end
 
@@ -58,16 +61,27 @@ local function ts_ls_available()
     return major ~= nil and major < 7
 end
 
-local ts_ls_ok = ts_ls_available()
+local typescript_server
 
--- Users can force a server with `vim.g.typescript_lsp = "vtsls"` or
--- `"ts_ls"` in init.lua. Without an override, ts_ls wins when compatible and
--- vtsls is used as the fallback.
-local typescript_preference = vim.g.typescript_lsp
-local use_ts_ls = ts_ls_ok and typescript_preference ~= "vtsls"
-local use_vtsls = executable_any("vtsls") ~= nil
-    and not use_ts_ls
-    and (typescript_preference ~= "ts_ls" or not ts_ls_ok)
+local function typescript_root(server)
+    local root_dir = vim.lsp.config[server].root_dir
+    return function(bufnr, on_dir)
+        root_dir(bufnr, function(root)
+            if typescript_server == nil then
+                if vim.g.typescript_lsp ~= "vtsls" and ts_ls_available() then
+                    typescript_server = "ts_ls"
+                elseif executable_any("vtsls") then
+                    typescript_server = "vtsls"
+                else
+                    typescript_server = false
+                end
+            end
+            if typescript_server == server then
+                on_dir(root)
+            end
+        end)
+    end
+end
 
 local basedpyright_available = executable_any("basedpyright-langserver") ~= nil
 local eslint_available = executable_any("vscode-eslint-language-server") ~= nil
@@ -90,12 +104,12 @@ local typescript_settings = {
         },
 
         inlayHints = {
-            includeInlayEnumMemberValueHints = true,
-            includeInlayFunctionLikeReturnTypeHints = true,
-            includeInlayFunctionParameterTypeHints = true,
+            includeInlayEnumMemberValueHints = false,
+            includeInlayFunctionLikeReturnTypeHints = false,
+            includeInlayFunctionParameterTypeHints = false,
             includeInlayParameterNameHints = "all",
             includeInlayParameterNameHintsWhenArgumentMatchesName = false,
-            includeInlayPropertyDeclarationTypeHints = true,
+            includeInlayPropertyDeclarationTypeHints = false,
             includeInlayVariableTypeHints = false,
         },
 
@@ -112,12 +126,12 @@ local typescript_settings = {
         },
 
         inlayHints = {
-            includeInlayEnumMemberValueHints = true,
-            includeInlayFunctionLikeReturnTypeHints = true,
-            includeInlayFunctionParameterTypeHints = true,
+            includeInlayEnumMemberValueHints = false,
+            includeInlayFunctionLikeReturnTypeHints = false,
+            includeInlayFunctionParameterTypeHints = false,
             includeInlayParameterNameHints = "all",
             includeInlayParameterNameHintsWhenArgumentMatchesName = false,
-            includeInlayPropertyDeclarationTypeHints = true,
+            includeInlayPropertyDeclarationTypeHints = false,
             includeInlayVariableTypeHints = false,
         },
 
@@ -262,6 +276,10 @@ return {
     -- ============================================================
 
     tailwindcss = {
+        -- Long sessions OOM-killed this server (V8 default heap ~2-4GB, see
+        -- lsp.log "JavaScript heap out of memory"). Give it room; the crash
+        -- watchdog in plugins/lsp.lua restarts it if it still dies.
+        cmd_env = { NODE_OPTIONS = "--max-old-space-size=8192" },
         filetypes = {
             "html",
             "css",
@@ -382,9 +400,9 @@ return {
                 hint = {
                     enable = true,
                     arrayIndex = "Disable",
-                    paramName = "Disable",
-                    paramType = true,
-                    setType = true,
+                    paramName = "All",
+                    paramType = false,
+                    setType = false,
                 },
 
                 workspace = {
@@ -407,6 +425,13 @@ return {
             return use_basedpyright
         end,
 
+        before_init = function(_, config)
+            local python = require("utils.python_env").for_project(config.root_dir or vim.fn.getcwd())
+            if python then
+                config.settings.python = vim.tbl_extend("keep", config.settings.python or {}, { pythonPath = python })
+            end
+        end,
+
         settings = {
             basedpyright = {
                 analysis = {
@@ -427,8 +452,8 @@ return {
 
                     -- Useful Python type information in the editor.
                     inlayHints = {
-                        variableTypes = true,
-                        functionReturnTypes = true,
+                        variableTypes = false,
+                        functionReturnTypes = false,
                         callArgumentNames = true,
                     },
                 },
@@ -535,9 +560,7 @@ return {
     -- projects, and Deno itself is not enabled.
 
     ts_ls = {
-        _when = function()
-            return use_ts_ls
-        end,
+        root_dir = typescript_root("ts_ls"),
 
         filetypes = {
             "javascript",
@@ -552,9 +575,7 @@ return {
     },
 
     vtsls = {
-        _when = function()
-            return use_vtsls
-        end,
+        root_dir = typescript_root("vtsls"),
 
         filetypes = {
             "javascript",
