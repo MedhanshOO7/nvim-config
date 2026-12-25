@@ -291,3 +291,12 @@ vim.api.nvim_create_autocmd("BufWritePre", {
         vim.fn.mkdir(vim.fn.fnamemodify(file, ":p:h"), "p")
     end,
 })
+
+-- Underline the argument being filled in. Themes tend to dim it instead.
+-- No text colour is set, so the type keeps its syntax colours.
+local function mark_active_parameter()
+    local accent = vim.api.nvim_get_hl(0, { name = "Function", link = false }).fg
+    vim.api.nvim_set_hl(0, "LspSignatureActiveParameter", { underline = true, bold = true, sp = accent })
+end
+vim.api.nvim_create_autocmd("ColorScheme", { group = qol, callback = mark_active_parameter })
+mark_active_parameter()
