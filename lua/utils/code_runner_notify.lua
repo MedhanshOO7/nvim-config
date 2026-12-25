@@ -6,73 +6,48 @@ local function command_for(path)
   return require("code_runner.utils").new(options):getCommand(vim.bo.filetype, path)
 end
 
---- Run a command via jobstart with live output and completion notification.
+local runner
+
+--- Run a command in a terminal, so output is live and input() works.
+--- Running again replaces the previous run. Close the finished one with q.
 ---@param cmd string The shell command to execute
 ---@param cwd string Working directory
 ---@param label string Notification title
-function M.run_with_notify(cmd, cwd, label, cleanup)
-  label = label or "Code Runner"
-  cwd = cwd or vim.fn.expand("%:p:h")
+---@param cleanup? fun() Called once the command has ended
+function M.run_in_terminal(cmd, cwd, label, cleanup)
+  require("toggleterm") -- loads the plugin and applies the preferred position
+  if runner then
+    runner:shutdown()
+  end
 
-  vim.notify("Running: " .. cmd, vim.log.levels.INFO, { title = label })
-
-  local output_lines = {}
-
-  local job = vim.fn.jobstart(cmd, {
-    cwd = cwd,
-    stdout_buffered = true,
-    stderr_buffered = true,
-    on_stdout = function(_, data)
-      if data then
-        for _, line in ipairs(data) do
-          if line ~= "" then
-            table.insert(output_lines, line)
-            vim.schedule(function()
-              print(line)
-            end)
-          end
-        end
-      end
-    end,
-    on_stderr = function(_, data)
-      if data then
-        for _, line in ipairs(data) do
-          if line ~= "" then
-            table.insert(output_lines, line)
-            vim.schedule(function()
-              vim.notify(line, vim.log.levels.WARN, { title = label })
-            end)
-          end
-        end
-      end
-    end,
-    on_exit = function(_, code)
+  local this
+  this = require("toggleterm.terminal").Terminal:new({
+    cmd = cmd,
+    dir = cwd,
+    display_name = label,
+    hidden = true,
+    close_on_exit = false,
+    on_exit = function(term, _, code)
       if cleanup then cleanup() end
       vim.schedule(function()
+        if runner ~= this then return end -- replaced by a newer run
+        -- Normal mode, so the output can be scrolled and q closes it
+        if vim.api.nvim_get_current_buf() == term.bufnr then
+          vim.cmd("stopinsert")
+        end
         if code == 0 then
           vim.notify("Run OK", vim.log.levels.INFO, { title = label })
         else
-          local tail = table.concat(output_lines, "\n")
-          if #tail > 0 then
-            tail = tail:sub(-200)
-          end
-          vim.notify(
-            "Run failed (exit " .. code .. ")" .. (#tail > 0 and "\n" .. tail or ""),
-            vim.log.levels.ERROR,
-            { title = label }
-          )
+          vim.notify("Run failed (exit " .. code .. ")", vim.log.levels.ERROR, { title = label })
         end
       end)
     end,
   })
-  if job <= 0 then
-    if cleanup then cleanup() end
-    vim.notify("Could not start the runner", vim.log.levels.ERROR, { title = label })
-  end
-  return job
+  runner = this
+  this:open()
 end
 
---- Run the current file with completion notification.
+--- Run the current file in a terminal.
 function M.run_current_file()
   local path = vim.api.nvim_buf_get_name(0)
   if path == "" then
@@ -85,7 +60,7 @@ function M.run_current_file()
     return
   end
   vim.cmd("silent update")
-  M.run_with_notify(cmd, vim.fn.expand("%:p:h"), "Code Runner")
+  M.run_in_terminal(cmd, vim.fn.expand("%:p:h"), "Code Runner")
 end
 
 local extensions = {
@@ -117,7 +92,7 @@ function M.run_selection(mode)
     return
   end
   local cwd = vim.api.nvim_buf_get_name(0) ~= "" and vim.fn.expand("%:p:h") or vim.fn.getcwd()
-  M.run_with_notify(cmd, cwd, "Code Selection", function()
+  M.run_in_terminal(cmd, cwd, "Code Selection", function()
     vim.uv.fs_unlink(path)
   end)
 end

@@ -17,6 +17,10 @@ return {
         options = {
             notify_user_on_venv_activation = true,
 
+            -- Defaults to true, which replaces vim.notify with nvim-notify and breaks
+            -- Noice. Noice already renders notifications through nvim-notify.
+            override_notify = false,
+
             -- Keep the selected environment synchronized with Python LSP.
             on_venv_activate_callback = function()
                 local venv = vim.env.VIRTUAL_ENV
@@ -42,13 +46,8 @@ return {
                 vim.g.python_venv = venv
                 vim.g.python_venv_python = python
 
-                -- Restart basedpyright so it reads the newly selected interpreter.
-                -- (:LspStart is not defined by nvim-lspconfig on Nvim 0.12+.)
-                if #vim.lsp.get_clients({ name = "basedpyright" }) > 0 then
-                    vim.schedule(function()
-                        vim.cmd(vim.fn.exists(":lsp") == 2 and "lsp restart basedpyright" or "LspRestart basedpyright")
-                    end)
-                end
+                -- venv-selector restarts the language server itself.
+                require("utils.python_env").select(venv)
 
                 vim.notify(
                     "Python environment: " .. vim.fn.fnamemodify(venv, ":t"),
@@ -183,31 +182,19 @@ return {
             "<leader>Pi",
             function()
                 local package = vim.trim(
-                    vim.fn.input("Install Python package: ")
+                    vim.fn.input("Install Python packages: ")
                 )
 
                 if package == "" then
                     return
                 end
 
-                local python = vim.fn.exepath("python3")
+                local python = require("utils.python_env").for_buffer()
 
-                if vim.env.VIRTUAL_ENV and vim.env.VIRTUAL_ENV ~= "" then
-                    local venv_python = vim.fs.joinpath(
-                        vim.env.VIRTUAL_ENV,
-                        "bin",
-                        "python"
-                    )
-
-                    if vim.fn.executable(venv_python) == 1 then
-                        python = venv_python
-                    end
-                end
-
-                if python == "" then
+                if not python then
                     vim.notify(
-                        "No Python interpreter found",
-                        vim.log.levels.ERROR,
+                        "No virtual environment for this project. Create one with <leader>Pm",
+                        vim.log.levels.WARN,
                         { title = "Python" }
                     )
                     return
@@ -228,7 +215,6 @@ return {
                         "install",
                         "--python",
                         python,
-                        package,
                     }
                 else
                     command = {
@@ -236,13 +222,16 @@ return {
                         "-m",
                         "pip",
                         "install",
-                        package,
                     }
                 end
+
+                -- Several packages may be given, separated by spaces
+                vim.list_extend(command, vim.split(package, "%s+"))
 
                 vim.system(command, { text = true }, function(result)
                     vim.schedule(function()
                         if result.code == 0 then
+                            require("utils.python_env").refresh_lsp()
                             vim.notify(
                                 "Successfully installed: "
                                     .. package
@@ -288,24 +277,12 @@ return {
                     return
                 end
 
-                local python = vim.fn.exepath("python3")
+                local python = require("utils.python_env").for_buffer()
 
-                if vim.env.VIRTUAL_ENV and vim.env.VIRTUAL_ENV ~= "" then
-                    local venv_python = vim.fs.joinpath(
-                        vim.env.VIRTUAL_ENV,
-                        "bin",
-                        "python"
-                    )
-
-                    if vim.fn.executable(venv_python) == 1 then
-                        python = venv_python
-                    end
-                end
-
-                if python == "" then
+                if not python then
                     vim.notify(
-                        "No Python interpreter found",
-                        vim.log.levels.ERROR,
+                        "No virtual environment for this project. Create one with <leader>Pm",
+                        vim.log.levels.WARN,
                         { title = "Python" }
                     )
                     return
@@ -345,6 +322,7 @@ return {
                 vim.system(command, { text = true }, function(result)
                     vim.schedule(function()
                         if result.code == 0 then
+                            require("utils.python_env").refresh_lsp()
                             vim.notify(
                                 "Successfully installed requirements ✓",
                                 vim.log.levels.INFO,
@@ -373,83 +351,7 @@ return {
         {
             "<leader>Pr",
             function()
-                local file = vim.api.nvim_buf_get_name(0)
-
-                if file == "" then
-                    vim.notify(
-                        "Current buffer has no file",
-                        vim.log.levels.WARN,
-                        { title = "Python" }
-                    )
-                    return
-                end
-
-                local python = vim.fn.exepath("python3")
-
-                if vim.env.VIRTUAL_ENV and vim.env.VIRTUAL_ENV ~= "" then
-                    local venv_python = vim.fs.joinpath(
-                        vim.env.VIRTUAL_ENV,
-                        "bin",
-                        "python"
-                    )
-
-                    if vim.fn.executable(venv_python) == 1 then
-                        python = venv_python
-                    end
-                end
-
-                if python == "" then
-                    vim.notify(
-                        "No Python interpreter found",
-                        vim.log.levels.ERROR,
-                        { title = "Python" }
-                    )
-                    return
-                end
-
-                vim.notify(
-                    "Running "
-                        .. vim.fn.fnamemodify(file, ":t")
-                        .. " ...",
-                    vim.log.levels.INFO,
-                    { title = "Python" }
-                )
-
-                vim.system(
-                    { python, file },
-                    {
-                        text = true,
-                        cwd = vim.fs.dirname(file),
-                    },
-                    function(result)
-                        vim.schedule(function()
-                            if result.code == 0 then
-                                vim.notify(
-                                    "Python process finished ✓",
-                                    vim.log.levels.INFO,
-                                    { title = "Python" }
-                                )
-                            else
-                                local output = vim.trim(
-                                    (result.stdout or "")
-                                        .. (result.stderr or "")
-                                )
-
-                                vim.notify(
-                                    "Python process exited with code "
-                                        .. result.code
-                                        .. (
-                                            output ~= ""
-                                                and ":\n" .. output
-                                            or ""
-                                        ),
-                                    vim.log.levels.ERROR,
-                                    { title = "Python" }
-                                )
-                            end
-                        end)
-                    end
-                )
+                require("utils.code_runner_notify").run_current_file()
             end,
             desc = "Python: Run current file",
             ft = "python",

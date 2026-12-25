@@ -22,7 +22,20 @@ local function sync_notebook(ipynb_path)
         return false
     end
 
-    -- Skip syncing if the file is empty (0 bytes) or not valid JSON to avoid jupytext crash
+    -- A new or empty notebook gets a minimal skeleton so it opens as Python
+    local stat = vim.uv.fs_stat(ipynb_path)
+    if not stat or stat.size == 0 then
+        local written = vim.fn.writefile({
+            '{"cells":[{"cell_type":"code","execution_count":null,"id":"first","metadata":{},"outputs":[],"source":[]}],'
+                .. '"metadata":{"kernelspec":{"display_name":"Python 3","language":"python","name":"python3"},'
+                .. '"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}',
+        }, ipynb_path)
+        if written ~= 0 then
+            return false
+        end
+    end
+
+    -- Skip syncing if the file is not valid JSON to avoid jupytext crash
     local f = io.open(ipynb_path, "r")
     if not f then
         return false
@@ -92,6 +105,9 @@ local function open_notebook_buffer(args)
     notebook_pairs[py_path] = ipynb_path
 
     vim.b[source_buf].molten_notebook_redirecting = true
+    -- The .ipynb buffer is now only a shim: stop :checktime from prompting about
+    -- the file that was just created or synced underneath it
+    vim.bo[source_buf].buftype = "nofile"
     vim.bo[source_buf].bufhidden = "wipe"
 
     -- Defer the redirect until the current BufEnter stack completes so plugins that

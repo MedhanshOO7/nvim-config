@@ -386,7 +386,8 @@ return {
                 pcall(vim.lsp.buf.clear_references)
 
                 local c = vim.lsp.get_client_by_id(event.data.client_id)
-                if c and c.name ~= "copilot" then
+                -- A requested stop or restart is not a crash
+                if c and c.name ~= "copilot" and not c._is_stopping then
                     local name, id = c.name, c.id
                     vim.schedule(function()
                         local cl = vim.lsp.get_client_by_id(id)

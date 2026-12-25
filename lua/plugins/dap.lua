@@ -182,6 +182,14 @@ return {
                     console = "integratedTerminal",
                     justMyCode = false,
                 })
+                -- Debug with the project's interpreter, like the runner does
+                for _, configuration in ipairs(dap.configurations.python) do
+                    if configuration.request == "launch" then
+                        configuration.pythonPath = function()
+                            return require("utils.python_env").for_buffer() or vim.fn.exepath("python3")
+                        end
+                    end
+                end
             end
 
             if vim.fn.executable("arm-none-eabi-gdb") == 1 then

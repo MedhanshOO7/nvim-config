@@ -164,6 +164,8 @@ return {
             { "<leader>lt", desc = "Type definition", icon = { icon = "󰅩", color = "blue" } },
 
             -- Molten
+            { "<leader>mc", desc = "Run cell" },
+            { "<leader>mp", desc = "Kernel from project venv" },
             { "<leader>md", desc = "Delete cell" },
             { "<leader>me", desc = "Evaluate operator" },
             { "<leader>mh", desc = "Hide output" },

@@ -95,7 +95,8 @@ return {
                     end
                     -- Only take over indentation where the parser ships indent queries
                     local ok, indents = pcall(vim.treesitter.query.get, lang, "indents")
-                    if ok and indents then
+                    -- Python keeps Vim's own: the Treesitter one never dedents else/elif/except
+                    if ok and indents and lang ~= "python" then
                         vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
                     end
                 end,
@@ -105,6 +106,7 @@ return {
             -- provides structural motions. Node selection is built in since 0.12: v_an / v_in.
             require("nvim-treesitter-textobjects").setup({ move = { set_jumps = true } })
             local move = require("nvim-treesitter-textobjects.move")
+            vim.g.python_indent = { open_paren = "shiftwidth()", closed_paren_align_last_line = false }
             vim.g.no_python_maps = true -- python's regex ]m/]] buffer maps would shadow these
             local motions = {
                 { "]m", "goto_next_start", "@function.outer", "Next function start" },

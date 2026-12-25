@@ -82,7 +82,7 @@ return {
                 pcall(vim.cmd, "silent! write")
 
                 return {
-                    cmd = { "python3", vim.fn.expand("%:p") },
+                    cmd = { require("utils.python_env").for_buffer() or "python3", vim.fn.expand("%:p") },
                     cwd = vim.fn.expand("%:p:h"),
                     components = {
                         { "default" },

@@ -68,6 +68,11 @@ map("n", "<leader>um", function()
 end, { desc = "Toggle buffer modifiable state (unlock editing)" })
 map("n", "<leader>q", cmd("quit"), { desc = "Quit the current window" })
 
+map("n", "<Esc>", "<cmd>nohlsearch<CR>") 
+map("i", "jj", "<Esc>") 
+
+
+
 -- Terminals and writing
 map({ "n", "i", "t" }, "<C-`>", function()
     local ok, ts = pcall(require, "utils.terminal_style")
@@ -375,6 +380,12 @@ map("n", "<leader>mh", cmd("MoltenHideOutput"), { desc = "Hide Molten output" })
 map("n", "<leader>ms", cmd("MoltenShowOutput"), { desc = "Show Molten output" })
 map("n", "<leader>mr", cmd("MoltenRestart"), { desc = "Restart the active Molten kernel" })
 map("n", "<leader>mo", cmd("MoltenOpenInBrowser"), { desc = "Open the current Molten output in a browser" })
+map("n", "<leader>mp", function()
+    require("utils.notebook").init_project_kernel()
+end, { desc = "Initialize Molten with the project venv" })
+map("n", "<leader>mc", function()
+    require("utils.notebook").run_cell()
+end, { desc = "Run the current # %% cell" })
 
 -- Embedded development — PlatformIO is the single backend.
 -- Arduino projects are supported as a PlatformIO framework (framework = arduino).

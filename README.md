@@ -645,7 +645,6 @@ Snippet prefixes are expanded by LuaSnip with Tab/Shift+Tab placeholder navigati
 | **`<leader>up`** | **Previous Theme** | Theme cycle |
 | **`<leader>uS`** | **Choose Statusline Style** | Style picker |
 | **`<leader>uT`** | **Choose Terminal Layout** | Layout picker |
-| **`<leader>uC`** | **Toggle Copilot AI Engine** | Copilot on/off |
 | **`<leader>uz`** | **Toggle Zen Mode** | Zen on/off |
 
 ### AI Coding & Chat
@@ -732,6 +731,8 @@ Snippet prefixes are expanded by LuaSnip with Tab/Shift+Tab placeholder navigati
 | `<leader>ms` | Show Molten output | molten-nvim |
 | `<leader>mr` | Restart active kernel | molten-nvim |
 | `<leader>mo` | Open output in browser | molten-nvim |
+| `<leader>mp` | Start kernel from the project `.venv` | molten-nvim |
+| `<leader>mc` | Run the current `# %%` cell and move to the next | molten-nvim |
 
 ### CMake & Build System
 

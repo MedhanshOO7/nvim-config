@@ -133,6 +133,13 @@ return {
             providers = {
                 snippets = {
                     score_offset = 100,
+                    -- Python: no snippets after `np.` or on import lines, where only
+                    -- names from the language server make sense
+                    should_show_items = function(context)
+                        local before = context.line:sub(1, context.bounds.start_col - 1)
+                        return vim.bo[context.bufnr].filetype ~= "python"
+                            or not (before:match("%.$") or before:match("^%s*from%s") or before:match("^%s*import%s"))
+                    end,
                 },
                 lsp = {
                     name = "lsp",

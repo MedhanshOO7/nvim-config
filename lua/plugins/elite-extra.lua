@@ -79,18 +79,8 @@ return {
             },
         },
         config = function()
-            local function get_python_path()
-                if vim.env.VIRTUAL_ENV then
-                    local venv_python = vim.env.VIRTUAL_ENV .. "/bin/python"
-                    if vim.fn.executable(venv_python) == 1 then
-                        return venv_python
-                    end
-                end
-                local local_venv = vim.fn.findfile(".venv/bin/python", ".;")
-                if local_venv ~= "" and vim.fn.executable(local_venv) == 1 then
-                    return vim.fn.fnamemodify(local_venv, ":p")
-                end
-                return "python3"
+            local function get_python_path(root)
+                return require("utils.python_env").for_project(root or vim.fn.getcwd()) or "python3"
             end
 
             require("neotest").setup({
